@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Misafir Karşılama</title>
+  <meta name="description" content="Asmalı Konak – WhatsApp üzerinden otomatik misafir karşılama resepsiyon paneli">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%231d1d1f'/><text x='32' y='43' font-size='32' text-anchor='middle'>🏡</text></svg>">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="login" class="hidden">
+    <div class="login-card">
+      <div class="login-logo">🏡</div>
+      <h1 id="login-title">Asmalı Konak</h1>
+      <p class="muted">Misafir Karşılama · Resepsiyon Paneli</p>
+      <form id="login-form" autocomplete="off">
+        <input class="input" type="password" id="login-pass" placeholder="Panel şifresi" autofocus>
+        <div class="login-error" id="login-error"></div>
+        <button class="btn btn-primary btn-lg" type="submit">Giriş Yap</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="app" class="hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">🏡</div>
+        <div>
+          <div class="brand-name" id="brand-name">Asmalı Konak</div>
+          <div class="brand-sub">Misafir Karşılama</div>
+        </div>
+      </div>
+      <nav class="nav" id="nav"></nav>
+      <div class="sidebar-foot">
+        <div class="wa-pill" id="wa-pill" title="WhatsApp bağlantı durumu">
+          <div class="dot"></div>
+          <div><b>WhatsApp</b><span>Bağlanıyor…</span></div>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="logout-btn">Çıkış yap</button>
+      </div>
+    </aside>
+    <main class="main" id="main"></main>
+  </div>
+
+  <div id="toasts"></div>
+  <div id="modal-root"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,114 @@
+# Asmalı Konak Cave Suites · Misafir Karşılama Sistemi
+
+Resepsiyonun kullandığı, otele gelen misafirlere **WhatsApp üzerinden otomatik karşılama mesajı** gönderen ve
+eski misafirlere **toplu davet/kampanya mesajı** atabilen panel. Mesajlar, sunucuya bağlanan otelin kendi
+WhatsApp numarasından (WhatsApp Web oturumu) gider.
+
+## Nasıl çalışır?
+
+1. Resepsiyon panele girer, misafirin **adını, hitabını (Bey/Hanım), telefonunu ve oda numarasını** yazar.
+2. "Kaydet ve WhatsApp'tan Gönder" der.
+3. Sistem önce **"Hoş geldiniz Ömer Bey 🌿"** mesajını, birkaç saniye sonra konaklama bilgilendirmesini,
+   ardından Instagram / Google yorum davetini gönderir.
+4. Her gönderim panelde canlı izlenir; hata olursa (numara WhatsApp kullanmıyor vb.) görünür.
+
+## Windows Server kurulumu (tek seferlik)
+
+1. **Node.js LTS** kurun → https://nodejs.org (24 LTS önerilir, en az 22.13; "Windows Installer (.msi)" seçin).
+2. Bu klasörü sunucuya kopyalayın, örn. `C:\Asmalı Konak Misafir Karşılama`.
+3. `scripts\kurulum.bat` dosyasına çift tıklayın. Bağımlılıklar ve Chrome çekirdeği indirilir (internet gerekir).
+4. `scripts\baslat.bat` ile başlatın (yönetici yetkisi ister, Evet deyin). Tarayıcıda `http://localhost:3000` açılır.
+5. Varsayılan şifre **1234** ile girin. **Ayarlar → Panel Şifresi** bölümünden hemen değiştirin.
+6. **Genel Bakış** sayfasındaki QR kodu, otelin WhatsApp numarasının bulunduğu telefonla okutun:
+   WhatsApp → Ayarlar → Bağlı Cihazlar → Cihaz Bağla. Oturum kaydedilir; her açılışta tekrar gerekmez.
+
+### Windows açılışında otomatik başlatma
+
+`scripts\servis-kur.bat` dosyasına sağ tıklayıp **"Yönetici olarak çalıştır"** deyin.
+Sistem bundan sonra sunucu her açıldığında arka planda otomatik başlar; log `data\sunucu.log` dosyasına yazılır.
+Durdurmak için `scripts\durdur.bat`, kaldırmak için `scripts\servis-kaldir.bat`.
+
+Arka plan görevi kuruluyken `baslat.bat` yalnızca güncelleme sonrası yeniden başlatmak için gerekir;
+önce eski kopyayı kendisi durdurur.
+
+### Resepsiyon bilgisayarlarından erişim
+
+Sistem sunucuda çalışır, resepsiyon sadece tarayıcıdan bağlanır. Kurulum gerekmez.
+
+1. **Sunucuda (bir kez):** `scripts\sunucu-ag-izni.bat` dosyasına sağ tıklayıp **Yönetici olarak çalıştır** deyin.
+   Güvenlik duvarında 3000 portunu açar ve sunucunun IP adresini ekrana yazar (örn. `192.168.2.50`).
+2. **Resepsiyon PC'sinde (bir kez):** `scripts\resepsiyon-kisayol.bat` dosyasını çalıştırın, sunucu IP'sini yazın.
+   Masaüstüne **"Misafir Karşılama"** kısayolu oluşur ve panel açılır. Ya da tarayıcıya elle `http://SUNUCU-IP:3000` yazıp yer imlerine ekleyin.
+3. Panel şifresiyle giriş yapın. Oturum 30 gün hatırlanır.
+
+Birden fazla resepsiyon bilgisayarı aynı anda bağlanabilir; hepsi aynı listeyi ve WhatsApp bağlantısını görür.
+Sunucunun IP adresinin değişmemesi için ağ yöneticisinden sunucuya **sabit IP** tanımlatın.
+
+**Resepsiyon farklı bir alt ağdaysa** (örn. resepsiyon 192.168.1.x, sunucu 192.168.2.x): router'da iki ağ arası
+izin verilmiş olmalı. Sunucuda Tailscale gibi bir VPN varsa ve aynı adres aralığını kullanıyorsa, sunucuda
+yönetici cmd'de yerel ağa dar rota ekleyin (bu kurulumda uygulandı):
+
+```
+route -p add 192.168.1.0 mask 255.255.255.128 192.168.2.1
+route -p add 192.168.1.128 mask 255.255.255.128 192.168.2.1
+```
+
+## Günlük kullanım
+
+| Sayfa | Ne yapar |
+|---|---|
+| Genel Bakış | WhatsApp bağlantı durumu, QR, günlük sayılar, son misafirler |
+| Yeni Misafir | Misafir bilgisi + canlı mesaj önizlemesi + gönder |
+| Misafirler | Tüm kayıtlar, arama, yeniden gönder, sil |
+| Toplu Gönderim | Eski misafirlere davet/kampanya mesajı: liste yapıştır, zamanla, ilerlemeyi izle |
+| Mesaj Şablonları | Adım adım mesajlar, değişkenler, test gönderimi |
+| Gönderim Geçmişi | Tüm mesajların durumu ve hataları |
+| Ayarlar | Otel adı, bekleme süreleri, toplu gönderim limitleri, engel listesi, şifre, WhatsApp hesabını ayırma |
+
+### Toplu gönderim (yılbaşı daveti vb.)
+
+1. **Mesaj Şablonları** sayfasında "Toplu gönderim" türünde bir şablon hazırlayın (hazır "Yılbaşı Daveti" şablonu gelir, metnini düzenleyin).
+2. **Toplu Gönderim → Yeni Kampanya**: Excel'de isim ve telefon sütunlarını seçip kopyalayın, alıcı listesi kutusuna yapıştırın.
+   Satır biçimi serbesttir: `Ömer Kahraman  0532 123 45 67  Bey`. Sistem telefonu ve hitabı kendisi bulur.
+3. **Listeyi Çözümle** ile kontrol edin: geçersiz numaralar, tekrarlar ve "İPTAL" demiş numaralar atlanır.
+4. **Kampanyayı başlat**. Mesajlar Ayarlar'daki limitlere göre dağıtılır (varsayılan: 45 sn aralık, günde 150, 10:00–20:00).
+   Yeni misafir karşılama mesajları her zaman kampanyadan önceliklidir.
+5. Kampanya istenildiği an duraklatılır, devam ettirilir veya iptal edilir.
+
+**Neden yavaş gönderiyor?** WhatsApp, kısa sürede çok sayıda kişiye mesaj atan numaraları spam sayıp **kalıcı olarak kapatabilir**.
+300 kişilik bir liste 2 günde biter; bu kasıtlıdır. Mesajlara "İPTAL yazarak çıkabilirsiniz" notu eklemek ve
+yalnızca daha önce otelde konaklamış, numarası bilinen kişilere göndermek şikâyet riskini azaltır.
+"İPTAL" yazan misafir otomatik olarak engel listesine alınır ve bir daha kampanya mesajı almaz.
+
+### Şablon değişkenleri
+
+`{{ad}}` `{{soyad}}` `{{adsoyad}}` `{{hitap}}` `{{hitapli}}` `{{oda}}` `{{otel}}` `{{giris}}` `{{cikis}}` `{{tarih}}`
+
+`{{hitapli}}`: hitap varsa "Ömer Bey", yoksa "Ömer Kahraman" (toplu gönderimde hitabı bilinmeyen kişiler için).
+Örnek: `Hoş geldiniz {{ad}} {{hitap}} 🌿` → *Hoş geldiniz Ömer Bey 🌿*
+
+## Güncelleme
+
+Yeni sürüm geldiğinde `server`, `public` ve `scripts` klasörlerini sunucuya üzerine yazarak kopyalayın, `data`
+klasörüne dokunmayın (veritabanı ve WhatsApp oturumu oradadır). Sonra `scripts\baslat.bat` çalıştırın.
+Şablon ve ayar güncellemeleri ilk açılışta otomatik uygulanır.
+
+## Sorun giderme
+
+- **"3000 portu zaten kullanımda" / EADDRINUSE**: Sistem zaten başka bir pencerede ya da arka plan görevinde çalışıyor.
+  `scripts\durdur.bat` ile durdurup tekrar başlatın. Yeni `baslat.bat` bunu kendiliğinden yapar.
+- **"Could not find Chrome" / "WhatsApp başlatılamadı"**: Sistem sırasıyla şunları dener: `CHROME_PATH`,
+  puppeteer'ın indirdiği Chrome, sunucuda kurulu Google Chrome, Microsoft Edge. Windows Server'da Edge her zaman
+  kurulu olduğundan normalde kendiliğinden çalışır. Yine de hata alırsanız `scripts\chrome-kur.bat` ile Chrome
+  çekirdeğini indirin ya da `scripts\baslat.bat` içindeki `CHROME_PATH` satırının başındaki `rem`'i kaldırıp
+  tarayıcı yolunu elle verin. Hangi tarayıcının kullanıldığı başlangıçta konsola yazılır.
+- **"Bu numara WhatsApp kullanmıyor"**: Numara yanlış yazılmış veya WhatsApp'ı yok. Düzeltip yeniden gönderin.
+- **Bağlantı kesildi**: Telefonun internete bağlı olduğundan ve WhatsApp'ta "Bağlı Cihazlar" altında sunucunun
+  hâlâ göründüğünden emin olun. Sistem kendiliğinden yeniden bağlanır.
+- **Sıfırdan bağlamak**: Ayarlar → "Hesabı ayır", ardından yeni QR'ı okutun.
+- Veriler `data\konak.db` dosyasındadır; yedek için bu dosyayı kopyalamanız yeterlidir.
+
+## Teknik
+
+Node.js 22+, Express, yerleşik SQLite (`node:sqlite`), whatsapp-web.js (Puppeteer/Chrome).
+Port: `PORT` ortam değişkeni (varsayılan 3000).

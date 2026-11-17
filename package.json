@@ -1,0 +1,18 @@
+{
+  "name": "asmali-konak-misafir-karsilama",
+  "version": "1.0.0",
+  "description": "Asmalı Konak – WhatsApp üzerinden otomatik misafir karşılama sistemi (resepsiyon paneli)",
+  "type": "module",
+  "main": "server/index.js",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "whatsapp-web.js": "^1.26.0"
+  }
+}
