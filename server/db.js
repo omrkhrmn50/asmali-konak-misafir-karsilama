@@ -182,25 +182,33 @@ export const NEWYEAR_TEMPLATE_STEPS = [
     body:
 `Sayın {{hitapli}}, 🎄
 
-{{otel}} ailesi olarak sizi yeniden aramızda ağırlamaktan büyük mutluluk duyacağız.
+*ASMALI KONAK CAVE SUITES'DE*
+*YIL SONUNA ÖZEL %10 İNDİRİM FIRSATI!*
 
-Yeni yıla Kapadokya'nın büyülü atmosferinde, mağara odalarımızın sıcaklığında ve özel yılbaşı programımızla girmeye ne dersiniz? ✨
+Kapadokya'nın büyülü atmosferinde, tarihin ve romantizmin buluştuğu Asmalı Konak Cave Suites'te unutulmaz bir konaklama deneyimi sizi bekliyor!
 
-🎉 *Yılbaşı Özel Programı*
-• Yılbaşı gala yemeği ve canlı müzik
-• Şömine başında sıcak şarap ikramı
-• Sabah balonlar eşliğinde kahvaltı
+Yıl bitmeden kendinize ve sevdiklerinize özel bir kaçamak yapın, masalsı anılar biriktirin.
 
-Eski misafirlerimize özel indirimli fiyatlarımız için bu mesaja yanıt vermeniz ya da bizi aramanız yeterli.
+🎁 *Tüm konaklamalarda %10 indirim fırsatı!*
 
-Sizi yeniden görmeyi çok isteriz. 🌟
-{{otel}}
+Tarihi taş mimarisi, eşsiz atmosferi, jakuzili ve özel havuzlu oda seçenekleriyle Asmalı Konak'ta ayrıcalıklı bir tatil deneyimi yaşayın.
+
+⭐ Tarihi taş mimaride eşsiz konaklama
+⭐ Romantik oda seçenekleri
+⭐ Jakuzili ve özel havuzlu oda ayrıcalığı
+⭐ Kapadokya'nın büyüleyici atmosferi
+
+Kampanyamız yıl sonuna özel ve sınırlı süreyle geçerlidir.
+Rezervasyon ve detaylı bilgi için bu mesaja yanıt vermeniz ya da bizi aramanız yeterli.
+
+*Asmalı Konak Cave Suites*
+_Bir konaklamadan çok daha fazlası…_
 
 _Bu tür bilgilendirmeleri almak istemiyorsanız İPTAL yazmanız yeterlidir._`,
     delay: 0,
   },
 ];
-const SEED_VERSION = '5';
+const SEED_VERSION = '6';
 
 if (db.prepare('SELECT COUNT(*) AS c FROM templates').get().c === 0) {
   db.prepare(`INSERT INTO templates(name, steps, is_default, kind) VALUES(?, ?, 1, 'welcome')`)
@@ -213,6 +221,8 @@ if (db.prepare('SELECT COUNT(*) AS c FROM templates').get().c === 0) {
   db.prepare(`UPDATE templates SET steps = ?, updated_at = datetime('now','localtime') WHERE name = 'Standart Karşılama'`)
     .run(JSON.stringify(DEFAULT_TEMPLATE_STEPS));
   if (getSetting('hotel_name') === 'Asmalı Konak') setSetting('hotel_name', 'Asmalı Konak Cave Suites');
+  db.prepare(`UPDATE templates SET steps = ?, updated_at = datetime('now','localtime') WHERE name = 'Yılbaşı Daveti'`)
+    .run(JSON.stringify(NEWYEAR_TEMPLATE_STEPS));
   if (!db.prepare(`SELECT 1 FROM templates WHERE kind = 'campaign'`).get()) {
     db.prepare(`INSERT INTO templates(name, steps, is_default, kind) VALUES(?, ?, 0, 'campaign')`)
       .run('Yılbaşı Daveti', JSON.stringify(NEWYEAR_TEMPLATE_STEPS));
