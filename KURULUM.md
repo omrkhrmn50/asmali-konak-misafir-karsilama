@@ -87,11 +87,55 @@ yalnızca daha önce otelde konaklamış, numarası bilinen kişilere göndermek
 `{{hitapli}}`: hitap varsa "Ömer Bey", yoksa "Ömer Kahraman" (toplu gönderimde hitabı bilinmeyen kişiler için).
 Örnek: `Hoş geldiniz {{ad}} {{hitap}} 🌿` → *Hoş geldiniz Ömer Bey 🌿*
 
-## Güncelleme
+## GitHub'dan kurulum ve otomatik güncelleme (önerilen)
 
-Yeni sürüm geldiğinde `server`, `public` ve `scripts` klasörlerini sunucuya üzerine yazarak kopyalayın, `data`
-klasörüne dokunmayın (veritabanı ve WhatsApp oturumu oradadır). Sonra `scripts\baslat.bat` çalıştırın.
-Şablon ve ayar güncellemeleri ilk açılışta otomatik uygulanır.
+Proje özel bir GitHub deposunda tutulur: `github.com/omrkhrmn50/asmali-konak-misafir-karsilama`.
+Sunucu bu depodan kurulur ve her 10 dakikada bir yeni sürüm var mı diye bakar; varsa kendiliğinden indirip yeniden başlar.
+
+### 1. GitHub erişim anahtarı (bir kez)
+
+Depo özel olduğu için sunucuya salt okunur bir anahtar gerekir:
+
+1. GitHub → sağ üst profil → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
+2. Token name: `asmali-sunucu` · Expiration: 1 yıl · Repository access: **Only select repositories** → `asmali-konak-misafir-karsilama`
+3. Permissions → Repository permissions → **Contents: Read-only** · Generate token
+4. Görünen `github_pat_...` değerini kopyalayın; sayfadan çıkınca bir daha gösterilmez.
+
+### 2. Sunucuda ilk kurulum (bir kez)
+
+1. **Git for Windows** kurun → https://git-scm.com/download/win (varsayılan ayarlar).
+2. Eski kurulum çalışıyorsa durdurun: eski klasördeki `scripts\durdur.bat`.
+3. PowerShell'i **yönetici olarak** açıp aşağıdakini yapıştırın. Anahtarı sorar, projeyi `C:\AsmaliKonak` içine indirir:
+
+```powershell
+$t = Read-Host "GitHub anahtari (github_pat_...)"
+git clone "https://x-access-token:$t@github.com/omrkhrmn50/asmali-konak-misafir-karsilama.git" C:\AsmaliKonak
+New-Item -ItemType Directory -Force C:\AsmaliKonak\data | Out-Null
+Set-Content -Path C:\AsmaliKonak\data\github-token.txt -Value $t -NoNewline
+```
+
+4. Eski kurulumun `data` klasörünü (veritabanı + WhatsApp oturumu) yeni klasöre taşıyın:
+   eski `...\data\konak.db` ve `...\data\session` → `C:\AsmaliKonak\data\` (token dosyasını silmeyin).
+5. `C:\AsmaliKonak\scripts\kurulum.bat` → paketler kurulur.
+6. `scripts\servis-kur.bat` (yönetici) → Windows açılışında otomatik başlar.
+7. `scripts\otomatik-guncelle-kur.bat` (yönetici) → 10 dakikada bir GitHub kontrolü.
+8. `scripts\sunucu-ag-izni.bat` (yönetici) → resepsiyon erişimi. Resepsiyon kısayolu değişmez.
+
+Eski klasörü birkaç gün saklayıp sonra silebilirsiniz.
+
+### Nasıl çalışır?
+
+- `scripts\guncelle.bat`: GitHub'daki son sürümü kontrol eder, fark varsa indirir, paket listesi değiştiyse `npm install`
+  çalıştırır ve sunucuyu yeniden başlatır (arka plan görevi 5 saniye içinde yeni sürümle açar). Elle de çalıştırılabilir.
+- Kayıtlar `data\guncelleme.log` dosyasında.
+- `data` klasörü güncellemeden etkilenmez. Sunucuda dosyaları elle düzenlemeyin; bir sonraki güncellemede üzerine yazılır.
+  Değişiklikler her zaman Mac'te yapılıp GitHub'a gönderilir.
+- Otomatik güncellemeyi kapatmak için `scripts\otomatik-guncelle-kaldir.bat`.
+
+## Elle güncelleme (GitHub kullanılmıyorsa)
+
+`server`, `public` ve `scripts` klasörlerini sunucuya üzerine yazarak kopyalayın, `data`
+klasörüne dokunmayın. Sonra `scripts\baslat.bat` çalıştırın. Şablon ve ayar güncellemeleri ilk açılışta otomatik uygulanır.
 
 ## Sorun giderme
 
