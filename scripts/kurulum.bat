@@ -16,18 +16,17 @@ if errorlevel 1 (
 for /f "tokens=*" %%v in ('node -v') do echo  Node.js surumu: %%v
 echo.
 echo  Bagimliliklar yukleniyor (birkac dakika surebilir)...
-call npm install --no-fund --no-audit
+rem Chrome indirmesi atlanir; sistem kurulu Chrome/Edge'i kullanir (istenirse chrome-kur.bat).
+set PUPPETEER_SKIP_DOWNLOAD=1
+call npm install --no-fund --no-audit --omit=dev
 if errorlevel 1 (
   echo.
   echo  [HATA] Kurulum basarisiz. Internet baglantisini kontrol edin.
   pause & exit /b 1
 )
 echo.
-echo  Tarayici cekirdegi kontrol ediliyor...
-call npx --yes puppeteer browsers install chrome
-if errorlevel 1 (
-  echo  [UYARI] Chrome indirilemedi. Sistemde kurulu Chrome veya Edge otomatik kullanilacak.
-)
+echo  Tarayici: sistemde kurulu Google Chrome veya Microsoft Edge otomatik kullanilir.
+echo  (Ayri bir Chrome cekirdegi istenirse: scripts\chrome-kur.bat)
 echo.
 echo  Kurulum tamamlandi. "baslat.bat" ile sistemi calistirabilirsiniz.
 echo  Varsayilan panel sifresi: 1234  (Ayarlar'dan degistirin)

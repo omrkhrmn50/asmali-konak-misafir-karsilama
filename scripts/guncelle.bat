@@ -36,6 +36,7 @@ if errorlevel 1 (echo  [HATA] Dosyalar guncellenemedi. & exit /b 1)
 
 if not "%PKG_CHANGED%"=="0" (
   echo  Paketler guncelleniyor...
+  set PUPPETEER_SKIP_DOWNLOAD=1
   call npm install --no-fund --no-audit --omit=dev
 )
 

@@ -2,6 +2,8 @@
 chcp 65001 >nul
 title Asmali Konak - Chrome cekirdegi indir
 cd /d "%~dp0\.."
+echo  Bozuk onbellek temizleniyor...
+rmdir /s /q "%USERPROFILE%\.cache\puppeteer" >nul 2>nul
 echo  Chrome cekirdegi indiriliyor (internet gerekir)...
 call npx --yes puppeteer browsers install chrome
 if errorlevel 1 (
