@@ -5,7 +5,12 @@ cd /d "%~dp0\.."
 set PORT=3000
 set REPO=github.com/omrkhrmn50/asmali-konak-misafir-karsilama.git
 
-where git >nul 2>nul || (echo  [HATA] Git kurulu degil: https://git-scm.com/download/win & exit /b 1)
+where git >nul 2>nul
+if errorlevel 1 (
+  if exist "C:\Program Files\Git\cmd\git.exe" (set "PATH=%PATH%;C:\Program Files\Git\cmd") else (
+    echo  [HATA] Git kurulu degil: https://git-scm.com/download/win & exit /b 1
+  )
+)
 if not exist ".git" (echo  [HATA] Bu klasor GitHub'dan klonlanmamis. KURULUM.md "GitHub'dan kurulum" bolumune bakin. & exit /b 1)
 
 rem Ozel depo icin erisim anahtari: data\github-token.txt (tek satir)

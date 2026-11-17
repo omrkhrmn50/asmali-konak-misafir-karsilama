@@ -9,9 +9,9 @@ if errorlevel 1 (
   exit /b
 )
 set TASK=AsmaliKonakGuncelle
-set SCRIPT=%cd%\scripts\guncelle.bat
+set SCRIPT=%cd%\scripts\guncelle-arkaplan.bat
 schtasks /Delete /TN %TASK% /F >nul 2>nul
-schtasks /Create /TN %TASK% /SC MINUTE /MO 10 /RU SYSTEM /RL HIGHEST /TR "cmd /c \"\"%SCRIPT%\" >> \"%cd%\data\guncelleme.log\" 2>&1\"" /F
+schtasks /Create /TN %TASK% /SC MINUTE /MO 10 /RU SYSTEM /RL HIGHEST /TR "\"%SCRIPT%\"" /F
 if errorlevel 1 (
   echo  [HATA] Gorev olusturulamadi.
   pause & exit /b 1
@@ -23,5 +23,5 @@ echo  Kayit: data\guncelleme.log
 echo  Kaldirmak icin:  schtasks /Delete /TN %TASK% /F
 echo.
 echo  Ilk kontrol simdi yapiliyor...
-call "%SCRIPT%"
+call "%~dp0guncelle.bat"
 pause
