@@ -100,6 +100,81 @@ for (const sql of [
 ]) { try { db.exec(sql); } catch {} }
 db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_campaign ON messages(campaign_id)`);
 
+// ---------- Rezervasyon & Satış modülü ----------
+db.exec(`
+  CREATE TABLE IF NOT EXISTS conversations (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    phone       TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL DEFAULT '',
+    status      TEXT NOT NULL DEFAULT 'open',      -- open | closed
+    unread      INTEGER NOT NULL DEFAULT 0,
+    last_at     TEXT,
+    last_body   TEXT NOT NULL DEFAULT '',
+    last_dir    TEXT NOT NULL DEFAULT '',          -- in | out
+    assigned_to INTEGER,
+    lead_id     INTEGER,
+    note        TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE TABLE IF NOT EXISTS chat_messages (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    phone           TEXT NOT NULL,
+    direction       TEXT NOT NULL,                 -- in | out
+    body            TEXT NOT NULL DEFAULT '',
+    media_type      TEXT NOT NULL DEFAULT '',      -- image | video | audio | document | sticker | ''
+    media_file      TEXT NOT NULL DEFAULT '',
+    media_name      TEXT NOT NULL DEFAULT '',
+    wa_id           TEXT UNIQUE,
+    queue_id        INTEGER,
+    source          TEXT NOT NULL DEFAULT '',      -- chat | auto | reply | welcome | campaign | phone (telefondan yazıldı)
+    status          TEXT NOT NULL DEFAULT 'sent',  -- received | pending | sent | failed
+    error           TEXT,
+    ts              INTEGER NOT NULL,              -- epoch ms
+    created_at      TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_chat_conv ON chat_messages(conversation_id, ts);
+  CREATE INDEX IF NOT EXISTS idx_conv_status ON conversations(status, last_at);
+
+  CREATE TABLE IF NOT EXISTS leads (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER,
+    phone           TEXT NOT NULL DEFAULT '',
+    name            TEXT NOT NULL DEFAULT '',
+    email           TEXT NOT NULL DEFAULT '',
+    checkin         TEXT NOT NULL DEFAULT '',
+    checkout        TEXT NOT NULL DEFAULT '',
+    adults          INTEGER NOT NULL DEFAULT 2,
+    children        INTEGER NOT NULL DEFAULT 0,
+    children_ages   TEXT NOT NULL DEFAULT '',
+    rooms           INTEGER NOT NULL DEFAULT 1,
+    room_type_id    INTEGER,
+    room_type       TEXT NOT NULL DEFAULT '',
+    source          TEXT NOT NULL DEFAULT 'whatsapp',   -- whatsapp | phone | email | web | agency | walkin
+    stage           TEXT NOT NULL DEFAULT 'new',        -- new | offered | awaiting_payment | confirmed | lost
+    offer_amount    REAL,
+    currency        TEXT NOT NULL DEFAULT 'EUR',
+    offer_text      TEXT NOT NULL DEFAULT '',
+    note            TEXT NOT NULL DEFAULT '',
+    lost_reason     TEXT NOT NULL DEFAULT '',
+    assigned_to     INTEGER,
+    follow_up_at    TEXT,
+    reservation_id  INTEGER,
+    created_by      INTEGER,
+    created_at      TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at      TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_leads_stage ON leads(stage, updated_at);
+  CREATE TABLE IF NOT EXISTS lead_events (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_id    INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+    type       TEXT NOT NULL DEFAULT 'note',          -- created | stage | note | offer_sent | follow_up
+    text       TEXT NOT NULL DEFAULT '',
+    user_id    INTEGER,
+    created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+`);
+
 // ---------- Settings ----------
 const DEFAULT_SETTINGS = {
   hotel_name: HOTEL.name,

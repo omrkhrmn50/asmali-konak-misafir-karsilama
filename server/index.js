@@ -8,6 +8,7 @@ import { db, ROOT, HOTEL, getSetting, setSetting, getAllSettings } from './db.js
 import * as wa from './whatsapp.js';
 import { enqueueGuest, enqueueDirect, enqueueReply, renderTemplate, startWorker, scheduleCampaign, refreshCampaignStatus } from './queue.js';
 import { normalizePhone, isValidPhone, COUNTRIES } from './phone.js';
+import * as inbox from './inbox.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -65,10 +66,11 @@ let APP_VERSION = 'dev';
 try { APP_VERSION = require('node:child_process').execSync('git rev-parse --short HEAD', { cwd: ROOT, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch {}
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, hotel: HOTEL.id, version: APP_VERSION, whatsapp: wa.state.status, ready: wa.state.status === 'ready',
-             uptime_sec: Math.round(process.uptime()), pending: stats().pending });
+             uptime_sec: Math.round(process.uptime()), pending: stats().pending, unread: inbox.unreadTotal() });
 });
 
 app.use('/api', auth);
+inbox.registerRoutes(app);
 
 // ---------- Yardımcılar ----------
 const stats = () => ({
@@ -93,13 +95,19 @@ app.get('/api/events', (req, res) => {
   send('state', { whatsapp: wa.state, stats: stats() });
   const onState = (s) => send('state', { whatsapp: s, stats: stats() });
   const onMsg = (m) => send('message', { ...m, stats: stats() });
+  const onChat = (d) => send('chat', d);
+  const onLead = (d) => send('lead', d);
   wa.events.on('state', onState);
   wa.events.on('message', onMsg);
+  wa.events.on('chat', onChat);
+  wa.events.on('lead', onLead);
   const ping = setInterval(() => res.write(': ping\n\n'), 20000);
   req.on('close', () => {
     clearInterval(ping);
     wa.events.off('state', onState);
     wa.events.off('message', onMsg);
+    wa.events.off('chat', onChat);
+    wa.events.off('lead', onLead);
   });
 });
 
@@ -475,6 +483,7 @@ const server = app.listen(PORT, () => {
   console.log(`  Panel:  http://localhost:${PORT}\n`);
   wa.start();
   startWorker();
+  inbox.startInbox();
 });
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

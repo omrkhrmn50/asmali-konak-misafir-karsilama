@@ -1,0 +1,214 @@
+/* Gelen Kutusu: WhatsApp sohbetleri, panelden yanıt, hızlı yanıt ekleme */
+import { $, esc, api, toast, state, I, fmtPhone, fmtDate, badge, hooks, registerModule, countrySelect } from '../core.js';
+
+const S = { rows: [], filter: 'open', q: '', cur: null, conv: null, open: 0 };
+state.inboxUnread = 0;
+
+const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H7l-3 3z"/><path d="M8 9h8M8 12h5"/></svg>';
+const initials = (c) => (c.name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || '#';
+const timeShort = (s) => {
+  if (!s) return '';
+  const d = new Date(s.replace(' ', 'T'));
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  if (now - d < 6 * 864e5) return d.toLocaleDateString('tr-TR', { weekday: 'short' });
+  return d.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' });
+};
+const tsTime = (ms) => new Date(ms).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+const dayLabel = (ms) => {
+  const d = new Date(ms), now = new Date();
+  if (d.toDateString() === now.toDateString()) return 'Bugün';
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'Dün';
+  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
+};
+const SOURCE = { welcome: 'Karşılama', campaign: 'Toplu gönderim', auto: 'Otomatik yanıt', reply: 'Hızlı yanıt', phone: 'Telefondan', test: 'Test', chat: '' };
+export const STAGE = { new: ['Yeni talep', 'pending'], offered: ['Teklif verildi', 'queued'], awaiting_payment: ['Ödeme bekleniyor', 'paused'], confirmed: ['Onaylandı', 'sent'], lost: ['Kaybedildi', 'cancelled'] };
+
+async function loadList() {
+  const r = await api(`/conversations?status=${S.filter}&q=${encodeURIComponent(S.q)}`);
+  S.rows = r.rows; S.open = r.open; state.inboxUnread = r.unread_total;
+  document.title = document.title.replace(/^\(\d+\) /, '');
+  if (r.unread_total) document.title = `(${r.unread_total}) ` + document.title;
+}
+
+function listHtml() {
+  if (!S.rows.length) return `<div class="empty small" style="padding:30px 10px">${S.q ? 'Eşleşen sohbet yok' : S.filter === 'open' ? 'Açık sohbet yok. WhatsApp\'a yazan herkes burada görünür.' : 'Sohbet yok'}</div>`;
+  return S.rows.map((c) => `
+    <div class="ib-item ${c.id === S.cur ? 'active' : ''} ${c.unread ? 'unread' : ''}" data-act="ib-open" data-id="${c.id}">
+      <div class="ib-av">${esc(initials(c))}</div>
+      <div class="ib-body">
+        <div class="ib-top"><b>${esc(c.name || fmtPhone(c.phone))}</b><span>${timeShort(c.last_at)}</span></div>
+        <div class="ib-sub"><span>${c.last_dir === 'out' ? '<i class="ib-tick">✓</i>' : ''}${esc(c.last_body || '')}</span>${c.unread ? `<i class="ib-unread">${c.unread}</i>` : ''}</div>
+        ${c.lead_stage ? `<div class="ib-chip chip-${c.lead_stage}">${esc(STAGE[c.lead_stage]?.[0] || c.lead_stage)}${c.lead_checkin ? ' · ' + fmtDate(c.lead_checkin) : ''}</div>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+function msgHtml(m) {
+  let media = '';
+  if (m.media_file) {
+    const url = `/api/media/${encodeURIComponent(m.media_file)}`;
+    if (m.media_type === 'image' || m.media_type === 'sticker') media = `<a href="${url}" target="_blank"><img class="ib-img" src="${url}" alt=""></a>`;
+    else if (m.media_type === 'audio') media = `<audio controls preload="none" src="${url}"></audio>`;
+    else if (m.media_type === 'video') media = `<video controls preload="metadata" src="${url}" class="ib-img"></video>`;
+    else media = `<a class="ib-doc" href="${url}" target="_blank">📎 ${esc(m.media_name || 'Belge')}</a>`;
+  } else if (m.media_type) {
+    media = `<span class="muted small">${esc({ image: '📷 Fotoğraf', video: '🎥 Video', audio: '🎤 Sesli mesaj', document: '📎 Belge', sticker: '🙂 Çıkartma' }[m.media_type] || '')}${m.media_name ? ' · ' + esc(m.media_name) : ''} <i class="muted">(indirilemedi)</i></span>`;
+  }
+  const tick = m.direction !== 'out' ? '' : m.status === 'pending' ? '<i title="Gönderiliyor">🕓</i>' : m.status === 'failed' ? `<i class="ib-fail" title="${esc(m.error || '')}">!</i>` : '<i>✓✓</i>';
+  const src = SOURCE[m.source] ? `<em class="ib-src">${SOURCE[m.source]}</em>` : '';
+  return `<div class="ib-msg ${m.direction}" data-id="${m.id}">${media}${m.body ? `<div class="ib-text">${esc(m.body)}</div>` : ''}<div class="ib-meta">${src}${tsTime(m.ts)} ${tick}</div>${m.status === 'failed' ? `<div class="ib-err">${esc(m.error || 'Gönderilemedi')}</div>` : ''}</div>`;
+}
+
+function threadHtml() {
+  const c = S.conv;
+  if (!c) return `<div class="ib-empty"><div class="ic">💬</div><b>Bir sohbet seçin</b><p class="muted small">Gelen mesajlar anında burada görünür; panelden yanıt yazabilir, hazır yanıt ekleyebilir ve talep açabilirsiniz.</p></div>`;
+  let lastDay = '', out = '';
+  for (const m of c.messages) {
+    const dl = dayLabel(m.ts);
+    if (dl !== lastDay) { out += `<div class="ib-day"><span>${dl}</span></div>`; lastDay = dl; }
+    out += msgHtml(m);
+  }
+  const replies = state.templates.filter((t) => t.kind === 'reply');
+  return `
+    <div class="ib-head">
+      <div class="ib-av lg">${esc(initials(c))}</div>
+      <div class="ib-who">
+        <input class="ib-name" id="ib-name" value="${esc(c.name)}" placeholder="İsim ekle…" title="İsmi düzenlemek için tıklayın">
+        <span class="small muted mono">${esc(fmtPhone(c.phone))}${c.guest ? ` · 🏨 Misafir${c.guest.room ? ' · Oda ' + esc(c.guest.room) : ''}` : ''}${c.blocked ? ' · <b style="color:var(--red)">Engelli</b>' : ''}</span>
+      </div>
+      <div class="actions">
+        ${c.lead_id ? `<a class="btn btn-sm" href="#leads/${c.lead_id}">${badge(STAGE[c.lead_stage]?.[1] || 'pending', STAGE[c.lead_stage]?.[0] || 'Talep')}</a>` : `<button class="btn btn-sm btn-primary" data-act="ib-lead" data-id="${c.id}">${I.plus} Talep oluştur</button>`}
+        <button class="btn btn-sm btn-ghost" data-act="ib-history" data-id="${c.id}" title="Son 60 mesajı WhatsApp'tan çek">${I.refresh} Geçmiş</button>
+        ${c.status === 'open' ? `<button class="btn btn-sm btn-ghost" data-act="ib-close" data-id="${c.id}">Kapat</button>` : `<button class="btn btn-sm" data-act="ib-reopen" data-id="${c.id}">Yeniden aç</button>`}
+      </div>
+    </div>
+    <div class="ib-msgs" id="ib-msgs">${out || '<div class="empty small">Henüz mesaj yok. "Geçmiş" ile WhatsApp\'tan son mesajları çekebilirsiniz.</div>'}</div>
+    <div class="ib-compose">
+      <div class="ib-qr hidden" id="ib-qr"></div>
+      <div class="ib-row">
+        <button class="btn btn-icon btn-ghost" data-act="ib-qr-toggle" title="Hazır yanıt ekle (veya / yazın)">⚡</button>
+        <textarea class="input" id="ib-text" rows="1" placeholder="Mesaj yazın… (Enter gönderir, Shift+Enter satır)"></textarea>
+        <button class="btn btn-wa" data-act="ib-send" data-id="${c.id}" ${c.blocked ? 'disabled' : ''}>${I.send}</button>
+      </div>
+      ${state.wa.status !== 'ready' ? '<div class="small muted" style="padding:6px 4px 0">WhatsApp bağlı değil; mesaj bağlantı kurulunca gönderilir.</div>' : ''}
+      ${!replies.length ? '<div class="small muted" style="padding:6px 4px 0">Hazır yanıt için Mesaj Şablonları\'nda "Hızlı yanıt" türünde şablon ekleyin.</div>' : ''}
+    </div>`;
+}
+
+function qrHtml(filter = '') {
+  const f = filter.toLocaleLowerCase('tr');
+  const list = state.templates.filter((t) => t.kind === 'reply').sort((a, b) => a.id - b.id)
+    .filter((t) => !f || t.name.toLocaleLowerCase('tr').includes(f) || t.steps[0]?.body.toLocaleLowerCase('tr').includes(f));
+  if (!list.length) return '<div class="empty small">Eşleşen hazır yanıt yok</div>';
+  return list.map((t) => `<div class="ib-qr-item" data-act="ib-qr-pick" data-id="${t.id}"><b>${esc(t.name)}</b><span>${esc(t.steps.map((s) => s.body).join(' ').replace(/\s+/g, ' ').slice(0, 90))}</span></div>`).join('');
+}
+
+async function openConv(id) {
+  S.cur = Number(id);
+  S.conv = await api(`/conversations/${id}`);
+  const t = $('#ib-thread'); if (!t) return;
+  const prevText = $('#ib-text')?.value || '';
+  t.innerHTML = threadHtml();
+  if (prevText) $('#ib-text').value = prevText;
+  scrollBottom();
+  bindThread();
+  document.querySelectorAll('.ib-item').forEach((el) => el.classList.toggle('active', Number(el.dataset.id) === S.cur));
+  if (S.conv.unread) { await api(`/conversations/${id}/read`, { method: 'POST' }); S.conv.unread = 0; await refreshList(); }
+}
+function scrollBottom() { const m = $('#ib-msgs'); if (m) m.scrollTop = m.scrollHeight; }
+async function refreshList() { await loadList(); const el = $('#ib-items'); if (el) el.innerHTML = listHtml(); renderNavBadge(); }
+function renderNavBadge() { const a = $(`#nav a[data-route="inbox"]`); if (!a) return; a.querySelector('.nav-badge')?.remove(); if (state.inboxUnread) a.insertAdjacentHTML('beforeend', `<i class="nav-badge">${state.inboxUnread}</i>`); }
+
+async function send(id) {
+  const ta = $('#ib-text'); const text = ta.value.trim(); if (!text) return;
+  ta.value = ''; autoGrow(ta);
+  const m = await api(`/conversations/${id}/send`, { method: 'POST', body: { body: text } });
+  S.conv.messages.push(m);
+  $('#ib-msgs')?.insertAdjacentHTML('beforeend', msgHtml(m)); scrollBottom();
+}
+function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; }
+
+function bindThread() {
+  const ta = $('#ib-text'); if (!ta) return;
+  ta.addEventListener('input', () => {
+    autoGrow(ta);
+    const qr = $('#ib-qr');
+    if (ta.value.startsWith('/')) { qr.classList.remove('hidden'); qr.innerHTML = qrHtml(ta.value.slice(1)); }
+    else if (!qr.dataset.manual) qr.classList.add('hidden');
+  });
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(S.cur).catch((err) => toast(err.message, 'err')); }
+    if (e.key === 'Escape') { $('#ib-qr').classList.add('hidden'); delete $('#ib-qr').dataset.manual; }
+  });
+  ta.focus();
+  $('#ib-name').addEventListener('change', async (e) => { await api(`/conversations/${S.cur}`, { method: 'PUT', body: { name: e.target.value } }); S.conv.name = e.target.value; refreshList(); });
+}
+
+registerModule({
+  routes: [{ route: 'inbox', label: 'Gelen Kutusu', icon: ICON, group: 'Satış', badge: () => state.inboxUnread }],
+  pages: {
+    async inbox() {
+      await loadList();
+      return `
+        <div class="inbox">
+          <aside class="ib-list">
+            <div class="ib-tools">
+              <input class="input" id="ib-q" placeholder="Ara…" value="${esc(S.q)}">
+              <button class="btn btn-icon" data-act="ib-new" title="Yeni sohbet başlat">${I.plus}</button>
+            </div>
+            <div class="segment ib-seg">${[['open', `Açık${S.open ? ' · ' + S.open : ''}`], ['closed', 'Kapalı'], ['all', 'Tümü']].map(([v, l]) => `<button data-act="ib-filter" data-v="${v}" class="${S.filter === v ? 'active' : ''}">${l}</button>`).join('')}</div>
+            <div class="ib-items" id="ib-items">${listHtml()}</div>
+            <div class="ib-foot"><button class="btn btn-sm btn-ghost" data-act="ib-sync" title="Son sohbetleri WhatsApp'tan al">${I.refresh} WhatsApp'tan eşitle</button></div>
+          </aside>
+          <section class="ib-thread" id="ib-thread">${threadHtml()}</section>
+        </div>`;
+    },
+  },
+  afterRender(route) {
+    if (route !== 'inbox') return;
+    let t;
+    $('#ib-q').addEventListener('input', (e) => { S.q = e.target.value; clearTimeout(t); t = setTimeout(refreshList, 250); });
+    if (S.cur) openConv(S.cur).catch(() => { S.cur = null; S.conv = null; });
+    else bindThread();
+  },
+  actions: {
+    'ib-open': (_el, id) => openConv(id),
+    'ib-filter': async (el) => { S.filter = el.dataset.v; $('#ib-items').innerHTML = '<div class="empty small">…</div>'; await refreshList(); document.querySelectorAll('.ib-seg button').forEach((b) => b.classList.toggle('active', b.dataset.v === S.filter)); },
+    'ib-send': (_el, id) => send(id),
+    'ib-close': async (_el, id) => { await api(`/conversations/${id}/close`, { method: 'POST' }); toast('Sohbet kapatıldı'); S.cur = null; S.conv = null; hooks.navigate(); },
+    'ib-reopen': async (_el, id) => { await api(`/conversations/${id}/reopen`, { method: 'POST' }); await openConv(id); refreshList(); },
+    'ib-history': async (el, id) => { el.disabled = true; try { const r = await api(`/conversations/${id}/history`, { method: 'POST', body: { limit: 60 } }); toast(r.added ? `${r.added} mesaj eklendi` : 'Yeni mesaj yok', 'ok'); await openConv(id); } finally { el.disabled = false; } },
+    'ib-sync': async (el) => { el.disabled = true; try { const r = await api('/conversations/sync', { method: 'POST', body: { limit: 60 } }); toast(r.added ? `${r.added} sohbet eklendi` : 'Yeni sohbet yok', 'ok'); await refreshList(); } finally { el.disabled = false; } },
+    'ib-qr-toggle': () => { const qr = $('#ib-qr'); const show = qr.classList.contains('hidden'); qr.classList.toggle('hidden', !show); if (show) { qr.dataset.manual = '1'; qr.innerHTML = qrHtml(); } else delete qr.dataset.manual; },
+    'ib-qr-pick': (_el, id) => {
+      const t = state.templates.find((x) => x.id === Number(id)); const ta = $('#ib-text');
+      const text = t.steps.map((s) => s.body).join('\n\n').replace(/\{\{\s*otel\s*\}\}/g, state.settings.hotel_name);
+      ta.value = ta.value.startsWith('/') ? text : (ta.value ? ta.value + '\n' : '') + text;
+      $('#ib-qr').classList.add('hidden'); delete $('#ib-qr').dataset.manual; autoGrow(ta); ta.focus();
+    },
+    'ib-new': async () => {
+      const root = $('#modal-root');
+      root.innerHTML = `<div class="modal-bg"><div class="modal"><h2>Yeni sohbet</h2><p class="muted small" style="margin-bottom:14px">Numara WhatsApp kullanıyorsa sohbet açılır; ilk mesajı siz yazarsınız.</p>
+        <div class="form-grid"><div class="field span-2"><label>İsim</label><input class="input" id="nc-name" placeholder="Misafir adı"></div>
+        <div class="field span-2"><label>Telefon</label><div class="phone-row">${countrySelect('id="nc-cc"')}<input class="input" id="nc-phone" placeholder="532 123 45 67" inputmode="tel"></div></div></div>
+        <div class="actions"><button class="btn" data-x="0">Vazgeç</button><button class="btn btn-primary" data-x="1">Sohbeti aç</button></div></div></div>`;
+      root.querySelectorAll('[data-x]').forEach((b) => b.onclick = async () => {
+        if (b.dataset.x === '1') {
+          try { const c = await api('/conversations/start', { method: 'POST', body: { name: $('#nc-name').value, phone: $('#nc-phone').value, country_code: $('#nc-cc').value } }); root.innerHTML = ''; S.filter = 'open'; await refreshList(); await openConv(c.id); }
+          catch (e) { toast(e.message, 'err'); }
+        } else root.innerHTML = '';
+      });
+      setTimeout(() => $('#nc-name').focus(), 50);
+    },
+    'ib-lead': (_el, id) => { location.hash = `#leads/new?conv=${id}`; },
+  },
+  onEvent(type, d) {
+    if (type !== 'chat') return;
+    if (typeof d.unread_total === 'number') { state.inboxUnread = d.unread_total; renderNavBadge(); }
+    if (state.route !== 'inbox') { if (d.direction === 'in' && d.body) toast(`💬 ${d.name || fmtPhone(d.phone)}: ${d.body.slice(0, 60)}`); return; }
+    refreshList();
+    if (d.conversation_id && d.conversation_id === S.cur && !d.read) openConv(S.cur);
+  },
+});

@@ -181,16 +181,18 @@ async function tick() {
   db.prepare(`UPDATE messages SET status='sending', attempts = attempts + 1 WHERE id = ?`).run(next.id);
   wa.events.emit('message', { id: next.id, status: 'sending' });
   try {
-    await wa.sendText(next.phone, next.body, { typing: getSetting('typing_simulation') === '1' });
+    const waId = await wa.sendText(next.phone, next.body, { typing: getSetting('typing_simulation') === '1' });
     db.prepare(`UPDATE messages SET status='sent', error=NULL, sent_at=datetime('now','localtime') WHERE id = ?`).run(next.id);
     lastSentAt = Date.now();
     refreshCampaignStatus(next.campaign_id);
     wa.events.emit('message', { id: next.id, status: 'sent', campaign_id: next.campaign_id });
+    wa.events.emit('queue:sent', { ...next, waId, source: next.source || (next.campaign_id ? 'campaign' : next.guest_id ? 'welcome' : '') });
   } catch (err) {
     const msg = err?.message || String(err);
     const permanent = /WhatsApp kullanmıyor/i.test(msg) || next.attempts + 1 >= MAX_ATTEMPTS;
     if (permanent) {
       db.prepare(`UPDATE messages SET status='failed', error=? WHERE id = ?`).run(msg, next.id);
+      wa.events.emit('queue:failed', { ...next, error: msg });
       // Aynı misafirin/alıcının kalan adımlarını da iptal et
       if (next.guest_id) {
         db.prepare(`UPDATE messages SET status='cancelled', error='Önceki adım başarısız'

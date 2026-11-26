@@ -119,7 +119,14 @@ function buildClient() {
   c.on('message', (msg) => {
     try {
       if (msg.fromMe || !msg.from || !msg.from.endsWith('@c.us')) return;
-      events.emit('inbound', { phone: msg.from.replace('@c.us', ''), body: msg.body || '' });
+      events.emit('inbound', describeMessage(msg));
+    } catch {}
+  });
+  // Telefondan / WhatsApp Web'den elle yazılan yanıtlar da gelen kutusunda görünsün
+  c.on('message_create', (msg) => {
+    try {
+      if (!msg.fromMe || !msg.to || !msg.to.endsWith('@c.us')) return;
+      events.emit('outbound', describeMessage(msg));
     } catch {}
   });
   c.on('disconnected', (reason) => {
@@ -127,6 +134,52 @@ function buildClient() {
     scheduleRestart(3000);
   });
   return c;
+}
+
+const MEDIA_TYPES = { image: 'image', video: 'video', audio: 'audio', ptt: 'audio', document: 'document', sticker: 'sticker' };
+/** Gelen/giden WhatsApp mesajını sade bir kayda çevirir. */
+export function describeMessage(msg) {
+  const other = msg.fromMe ? msg.to : msg.from;
+  return {
+    phone: String(other || '').replace('@c.us', ''),
+    body: msg.body || '',
+    name: msg._data?.notifyName || '',
+    waId: msg.id?._serialized || null,
+    ts: (msg.timestamp || Math.floor(Date.now() / 1000)) * 1000,
+    type: msg.type || 'chat',
+    mediaType: MEDIA_TYPES[msg.type] || '',
+    hasMedia: !!msg.hasMedia,
+    fromMe: !!msg.fromMe,
+    msg,
+  };
+}
+
+/** Bir numaranın son mesajlarını WhatsApp'tan çeker (gelen kutusu geçmişi). */
+export async function fetchHistory(phoneDigits, limit = 50) {
+  const chatId = await resolveChatId(phoneDigits);
+  const chat = await client.getChatById(chatId);
+  const msgs = await chat.fetchMessages({ limit });
+  return msgs.filter((m) => m.type !== 'e2e_notification' && m.type !== 'notification_template').map(describeMessage);
+}
+
+/** Son sohbetler (grup hariç) – gelen kutusunu ilk kez doldurmak için. */
+export async function recentChats(limit = 40) {
+  if (!isReady()) throw new Error('WhatsApp bağlı değil');
+  const chats = await client.getChats();
+  return chats
+    .filter((c) => !c.isGroup && c.id?.server === 'c.us')
+    .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+    .slice(0, limit)
+    .map((c) => ({
+      phone: c.id.user, name: c.name || '', unread: c.unreadCount || 0,
+      lastBody: c.lastMessage?.body || '', lastTs: (c.timestamp || 0) * 1000, lastFromMe: !!c.lastMessage?.fromMe,
+      lastWaId: c.lastMessage?.id?._serialized || null, lastType: c.lastMessage?.type || 'chat',
+    }));
+}
+
+/** Medyayı indirir: { mimetype, data(base64), filename } veya null. */
+export async function downloadMedia(msg) {
+  try { return await msg.downloadMedia(); } catch { return null; }
 }
 
 function scheduleRestart(ms) {
@@ -232,7 +285,8 @@ export async function sendText(phoneDigits, text, { typing = false } = {}) {
       await chat.clearState();
     } catch {}
   }
-  await client.sendMessage(chatId, text);
+  const sent = await client.sendMessage(chatId, text);
+  return sent?.id?._serialized || null;
 }
 
 export async function logout() {
