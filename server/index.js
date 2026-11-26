@@ -1,6 +1,8 @@
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 import crypto from 'node:crypto';
 import { db, ROOT, HOTEL, getSetting, setSetting, getAllSettings } from './db.js';
 import * as wa from './whatsapp.js';
@@ -56,6 +58,14 @@ app.post('/api/logout', (_req, res) => {
 });
 app.get('/api/me', (req, res) => {
   res.json({ authenticated: verifyToken(parseCookies(req)[COOKIE]), hotel_name: getSetting('hotel_name'), hotel_id: HOTEL.id, emoji: HOTEL.emoji, logo: HOTEL.logo || null });
+});
+
+// Şifresiz sağlık ucu: yalnızca durum ve sürüm (izleme için)
+let APP_VERSION = 'dev';
+try { APP_VERSION = require('node:child_process').execSync('git rev-parse --short HEAD', { cwd: ROOT, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch {}
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, hotel: HOTEL.id, version: APP_VERSION, whatsapp: wa.state.status, ready: wa.state.status === 'ready',
+             uptime_sec: Math.round(process.uptime()), pending: stats().pending });
 });
 
 app.use('/api', auth);
