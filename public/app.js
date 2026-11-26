@@ -160,7 +160,9 @@ function waCard() {
           <li><i>2</i>Ayarlar → Bağlı Cihazlar → Cihaz Bağla</li>
           <li><i>3</i>Ekrandaki QR kodu okutun</li>
         </ol>
-        <button class="btn btn-sm" data-act="wa-restart">${I.refresh} Yeni QR kod iste</button>
+        <div class="actions"><button class="btn btn-sm" data-act="wa-restart">${I.refresh} Yeni QR kod iste</button>
+        <button class="btn btn-sm btn-ghost" data-act="wa-diag">Tanılama</button></div>
+        <div id="wa-diag" class="small muted" style="margin-top:12px"></div>
       </div>
     </div>`;
 }
@@ -635,6 +637,18 @@ document.addEventListener('click', async (e) => {
   try {
     switch (act) {
       case 'wa-restart': await api('/whatsapp/restart', { method: 'POST' }); toast('WhatsApp yeniden başlatılıyor…'); break;
+      case 'wa-diag': {
+        const box = $('#wa-diag'); if (box) box.textContent = 'Kontrol ediliyor…';
+        const d = await api('/whatsapp/diagnostics');
+        const row = (k, v, ok) => `<div><span style="display:inline-block;width:160px">${k}</span><b style="color:${ok === false ? 'var(--red)' : ok ? 'var(--green)' : 'inherit'}">${esc(v)}</b></div>`;
+        if (box) box.innerHTML =
+          row('Tarayıcı', d.browserPath || 'bulunamadı', d.browserExists) +
+          row('WhatsApp Web erişimi', d.web?.ok ? `erişildi (${d.web.ms} ms)` : `erişilemedi: ${d.web?.error || ''}`, !!d.web?.ok) +
+          row('Durum', `${d.status}${d.startedAgoSec != null ? ` · ${d.startedAgoSec} sn` : ''} · ${d.attempts}. deneme`) +
+          (d.error ? row('Son hata', d.error, false) : '') +
+          row('Sistem', `Node ${d.node} · ${d.platform}`);
+        break;
+      }
       case 'wa-logout':
         if (await confirmModal({ title: 'Hesabı ayır', text: 'WhatsApp oturumu kapatılacak. Tekrar bağlanmak için QR kodu yeniden okutmanız gerekir.', okText: 'Ayır', danger: true }))
         { await api('/whatsapp/logout', { method: 'POST' }); toast('Oturum kapatıldı'); }
@@ -760,6 +774,10 @@ window.addEventListener('hashchange', navigate);
   const me = await api('/me');
   $('#login-title').textContent = me.hotel_name;
   document.title = `${me.hotel_name} · Misafir Karşılama`;
-  if (me.emoji) { $('.login-logo').textContent = me.emoji; $('.brand-mark').textContent = me.emoji; }
+  if (me.logo) {
+    $('.login-logo').outerHTML = `<img class="login-logo-img" src="${me.logo.full}" alt="${esc(me.hotel_name)}">`;
+    $('.brand-mark').innerHTML = `<img src="${me.logo.mark}" alt="">`; $('.brand-mark').classList.add('has-logo');
+    $('link[rel=icon]').href = me.logo.mark;
+  } else if (me.emoji) { $('.login-logo').textContent = me.emoji; $('.brand-mark').textContent = me.emoji; }
   me.authenticated ? showApp() : showLogin();
 })();

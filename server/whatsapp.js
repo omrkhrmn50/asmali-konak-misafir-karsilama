@@ -20,6 +20,9 @@ export const state = {
   error: null,
   readyAt: null,
   updatedAt: Date.now(),
+  browserPath: null,
+  startedAt: null,
+  attempts: 0,
 };
 
 let client = null;
@@ -76,16 +79,20 @@ function buildClient() {
     ],
   };
   const browser = findBrowser();
+  state.browserPath = browser;
   if (browser) {
     puppeteer.executablePath = browser;
     console.log('[whatsapp] Tarayıcı:', browser);
   } else {
     console.warn('[whatsapp] Kurulu Chrome/Edge bulunamadı; puppeteer varsayılanı denenecek.');
   }
+  puppeteer.protocolTimeout = 180000;
 
   const c = new Client({
     authStrategy: new LocalAuth({ clientId: 'resepsiyon', dataPath: path.join(DATA_DIR, 'session') }),
     puppeteer,
+    authTimeoutMs: 120000,
+    qrMaxRetries: 0,
     webVersionCache: { type: 'none' },
   });
 
@@ -133,14 +140,51 @@ export async function start(force = false) {
     try { await client.destroy(); } catch {}
     client = null;
   }
-  setState({ status: 'starting', qr: null, me: null, error: null });
+  setState({ status: 'starting', qr: null, me: null, error: null, startedAt: Date.now(), attempts: state.attempts + 1 });
   client = buildClient();
   try {
     await client.initialize();
   } catch (err) {
-    setState({ status: 'error', error: 'WhatsApp başlatılamadı: ' + (err?.message || err) });
-    scheduleRestart(10000);
+    const msg = err?.message || String(err);
+    console.error('[whatsapp] başlatılamadı:', msg);
+    setState({ status: 'error', error: 'WhatsApp başlatılamadı: ' + msg });
+    scheduleRestart(15000);
   }
+}
+
+// Bekçi: 3 dakikadan uzun süre "starting/authenticating" durumunda kalırsa yeniden başlat
+setInterval(() => {
+  if (['starting', 'authenticating'].includes(state.status) && state.startedAt && Date.now() - state.startedAt > 180000) {
+    console.warn('[whatsapp] bekçi: takıldı, yeniden başlatılıyor');
+    setState({ status: 'error', error: 'WhatsApp Web 3 dakikada yüklenemedi; yeniden deneniyor' });
+    start(true);
+  }
+}, 30000);
+
+/** Sunucudan WhatsApp Web'e erişim ve tarayıcı kontrolü (panelde tanılama için). */
+export async function diagnostics() {
+  const out = {
+    browserPath: state.browserPath,
+    browserExists: !!(state.browserPath && fs.existsSync(state.browserPath)),
+    status: state.status,
+    error: state.error,
+    attempts: state.attempts,
+    startedAgoSec: state.startedAt ? Math.round((Date.now() - state.startedAt) / 1000) : null,
+    node: process.version,
+    platform: `${process.platform} ${os.release()}`,
+    web: null,
+  };
+  const t0 = Date.now();
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    const r = await fetch('https://web.whatsapp.com/', { method: 'HEAD', redirect: 'manual', signal: ctrl.signal });
+    clearTimeout(timer);
+    out.web = { ok: true, status: r.status, ms: Date.now() - t0 };
+  } catch (e) {
+    out.web = { ok: false, error: e?.cause?.code || e?.message || String(e), ms: Date.now() - t0 };
+  }
+  return out;
 }
 
 export function isReady() {

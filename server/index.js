@@ -54,7 +54,7 @@ app.post('/api/logout', (_req, res) => {
   res.json({ ok: true });
 });
 app.get('/api/me', (req, res) => {
-  res.json({ authenticated: verifyToken(parseCookies(req)[COOKIE]), hotel_name: getSetting('hotel_name'), hotel_id: HOTEL.id, emoji: HOTEL.emoji });
+  res.json({ authenticated: verifyToken(parseCookies(req)[COOKIE]), hotel_name: getSetting('hotel_name'), hotel_id: HOTEL.id, emoji: HOTEL.emoji, logo: HOTEL.logo || null });
 });
 
 app.use('/api', auth);
@@ -94,6 +94,7 @@ app.get('/api/events', (req, res) => {
 
 app.post('/api/whatsapp/logout', async (_req, res) => { await wa.logout(); res.json({ ok: true }); });
 app.post('/api/whatsapp/restart', async (_req, res) => { wa.restart(); res.json({ ok: true }); });
+app.get('/api/whatsapp/diagnostics', async (_req, res) => res.json(await wa.diagnostics()));
 
 // ---------- Şablonlar ----------
 const parseTpl = (t) => ({ ...t, steps: JSON.parse(t.steps), is_default: !!t.is_default });

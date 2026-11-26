@@ -4,6 +4,7 @@ export default {
   name: 'Asmalı Konak Cave Suites',
   shortName: 'Asmalı Konak',
   emoji: '🏡',
+  logo: null,
   seedVersion: 7,
   instagram: 'https://www.instagram.com/asmalikonakcavesuites/',
   welcomeTemplateName: 'Standart Karşılama',

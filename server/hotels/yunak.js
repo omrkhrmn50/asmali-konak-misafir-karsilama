@@ -4,6 +4,7 @@ export default {
   name: 'Yunak Evleri Cappadocia',
   shortName: 'Yunak Evleri',
   emoji: '🏰',
+  logo: { mark: '/logos/yunak-mark.png', full: '/logos/yunak.png' },
   seedVersion: 1,
   instagram: 'https://www.instagram.com/yunakevleri/',
   welcomeTemplateName: 'Standart Karşılama',
