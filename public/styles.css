@@ -507,3 +507,15 @@ tr.row-bad td { opacity: .6; }
 .rate-add { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
 .rate-add .input { padding: 7px 10px; font-size: 13px; }
 .card.muted { opacity: .6; }
+
+/* ───────── Raporlar ───────── */
+.card.stat.link { color: inherit; display: block; transition: transform .12s var(--ease); }
+.card.stat.link:hover { transform: translateY(-2px); }
+.card.stat .value svg { width: 28px; height: 28px; }
+.bars { display: grid; gap: 8px; }
+.bar-row { display: grid; grid-template-columns: minmax(90px, 1fr) 2fr auto; gap: 10px; align-items: center; font-size: 13px; }
+.bar-row > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
+.bar { height: 10px; background: var(--surface-2); border-radius: 5px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #5e5ce6); border-radius: 5px; }
+.bar-row b { font-variant-numeric: tabular-nums; }
+tr.muted td { opacity: .55; }

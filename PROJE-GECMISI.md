@@ -88,6 +88,16 @@ WhatsApp numarasından gider. Kaynak kod özel bir GitHub deposunda; sunucu 10 d
 - **Yabancı misafir desteği:** telefon alanında ülke seçimi (60+ ülke), `+49…` / `0049…` biçimleri, toplu gönderim ve
   engel listesinde varsayılan ülke kodu seçimi; geçmişte numaralar ülke koduyla biçimlenir.
 
+### 26 Kasım (devam) — Rezervasyon & Satış modülü
+- Kapsam kararı: WhatsApp gelen kutusu + talep/teklif takibi + oda/takvim/rezervasyon + raporlar/ekip; PMS otelde kalır (adı sonra bildirilecek).
+- Panel çekirdeği modüllere ayrıldı (`public/core.js`, `public/modules/*`, `server/{inbox,leads,rooms,users,reports}.js`); menü gruplandı.
+- **Gelen Kutusu**: gelen/giden mesajlar, telefondan yazılanlar, medya indirme, panelden yanıt, "/" hazır yanıt, geçmiş ve sohbet eşitleme, canlı güncelleme.
+- **Talepler**: pano/liste, sürükle-bırak aşama, teklif metni otomatik doldurma ve gönderme, takip hatırlatması, zaman çizelgesi.
+- **Odalar & Fiyatlar / Takvim / Rezervasyonlar**: adet, taban ve dönem fiyatı, müsaitlik ızgarası, kapasite kontrolü, talepten rezervasyon, giriş günü karşılama.
+- **Kullanıcılar**: admin / satış / resepsiyon rolleri, kullanıcı adı ile giriş (boş = admin), sunucu tarafında yetki kontrolü.
+- **Raporlar**: dönem özeti, ilk yanıt süresi, dönüşüm, doluluk, kaynak ve kullanıcı dağılımı; Genel Bakış'ta satış özeti.
+- Düzeltmeler: tarih ilerletmede UTC kayması (sonsuz döngü), yabancı numara ülke kodu, "İPTAL" Türkçe İ.
+
 ## 5. Sunucuda işletim
 
 - Sistem Windows açılışında arka planda başlar (`servis-kur.bat` ile kurulu).

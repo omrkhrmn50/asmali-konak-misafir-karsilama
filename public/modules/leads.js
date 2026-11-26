@@ -121,7 +121,7 @@ async function detailPage(id) {
 const formData = () => { const f = $('#lead-form'); const d = Object.fromEntries(new FormData(f).entries()); if (d.room_type_id) d.room_type = S.roomTypes.find((r) => r.id === Number(d.room_type_id))?.name || ''; return d; };
 
 registerModule({
-  routes: [{ route: 'leads', label: 'Talepler', icon: ICON, group: 'Satış', badge: () => state.leadsOverdue }],
+  routes: [{ route: 'leads', label: 'Talepler', icon: ICON, group: 'Satış', badge: () => state.leadsOverdue, roles: ['admin', 'sales'] }],
   pages: {
     async leads() {
       if (state.sub === 'new') return newPage();

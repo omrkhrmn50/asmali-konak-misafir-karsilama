@@ -11,6 +11,8 @@ import { normalizePhone, isValidPhone, COUNTRIES } from './phone.js';
 import * as inbox from './inbox.js';
 import * as leads from './leads.js';
 import * as rooms from './rooms.js';
+import * as users from './users.js';
+import * as reports from './reports.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -22,17 +24,22 @@ const COOKIE = 'konak_session';
 function sign(value) {
   return crypto.createHmac('sha256', getSetting('session_secret')).update(value).digest('hex');
 }
-function makeToken() {
-  const payload = `${Date.now()}.${crypto.randomBytes(8).toString('hex')}`;
+function makeToken(userId) {
+  const payload = `${userId}.${Date.now()}.${crypto.randomBytes(8).toString('hex')}`;
   return `${payload}.${sign(payload)}`;
 }
+/** Geçerliyse kullanıcı kaydını döner (eski, kullanıcı kimliği olmayan çerezler admin sayılır). */
 function verifyToken(token) {
-  if (!token) return false;
+  if (!token) return null;
   const i = token.lastIndexOf('.');
-  if (i < 0) return false;
+  if (i < 0) return null;
   const payload = token.slice(0, i), sig = token.slice(i + 1);
   const expected = sign(payload);
-  return sig.length === expected.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+  if (!(sig.length === expected.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected)))) return null;
+  const parts = payload.split('.');
+  const uid = parts.length === 3 ? Number(parts[0]) : null;
+  const u = uid ? users.findUser(uid) : db.prepare(`SELECT id, username, name, role, active FROM users WHERE username = 'admin'`).get();
+  return u && u.active ? u : null;
 }
 function parseCookies(req) {
   const out = {};
@@ -43,24 +50,27 @@ function parseCookies(req) {
   return out;
 }
 function auth(req, res, next) {
-  if (verifyToken(parseCookies(req)[COOKIE])) return next();
-  res.status(401).json({ error: 'Oturum gerekli' });
+  const u = verifyToken(parseCookies(req)[COOKIE]);
+  if (!u) return res.status(401).json({ error: 'Oturum gerekli' });
+  if (!users.allowed(u, req.method, req.path.startsWith('/api') ? req.path : '/api' + req.path)) return res.status(403).json({ error: 'Bu işlem için yetkiniz yok' });
+  req.user = u;
+  next();
 }
 
 app.post('/api/login', (req, res) => {
-  const { password } = req.body || {};
-  if (typeof password !== 'string' || password !== getSetting('admin_password')) {
-    return res.status(401).json({ error: 'Şifre hatalı' });
-  }
-  res.setHeader('Set-Cookie', `${COOKIE}=${makeToken()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`);
-  res.json({ ok: true });
+  const { username, password } = req.body || {};
+  const u = typeof password === 'string' ? users.authenticate(username, password) : null;
+  if (!u) return res.status(401).json({ error: username ? 'Kullanıcı adı veya şifre hatalı' : 'Şifre hatalı' });
+  res.setHeader('Set-Cookie', `${COOKIE}=${makeToken(u.id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`);
+  res.json({ ok: true, user: u });
 });
 app.post('/api/logout', (_req, res) => {
   res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; Max-Age=0`);
   res.json({ ok: true });
 });
 app.get('/api/me', (req, res) => {
-  res.json({ authenticated: verifyToken(parseCookies(req)[COOKIE]), hotel_name: getSetting('hotel_name'), hotel_id: HOTEL.id, emoji: HOTEL.emoji, logo: HOTEL.logo || null });
+  const u = verifyToken(parseCookies(req)[COOKIE]);
+  res.json({ authenticated: !!u, user: u ? { id: u.id, username: u.username, name: u.name, role: u.role } : null, hotel_name: getSetting('hotel_name'), hotel_id: HOTEL.id, emoji: HOTEL.emoji, logo: HOTEL.logo || null });
 });
 
 // Şifresiz sağlık ucu: yalnızca durum ve sürüm (izleme için)
@@ -72,10 +82,13 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api', auth);
+users.registerRoutes(app);
+reports.registerRoutes(app);
 inbox.registerRoutes(app);
 leads.registerRoutes(app);
 rooms.registerRoutes(app);
 rooms.seedRoomTypes();
+users.seedAdmin();
 
 // ---------- Yardımcılar ----------
 const stats = () => ({
@@ -460,7 +473,8 @@ app.delete('/api/blocklist/:phone', (req, res) => {
 // ---------- Ayarlar ----------
 const PUBLIC_SETTINGS = ['hotel_name', 'country_code', 'step_delay_sec', 'guest_gap_sec', 'typing_simulation',
   'campaign_gap_sec', 'campaign_daily_limit', 'campaign_hour_start', 'campaign_hour_end',
-  'auto_reply', 'auto_reply_hour_start', 'auto_reply_hour_end', 'auto_reply_template_id', 'auto_reply_afterhours_template_id', 'auto_reply_cooldown_hours'];
+  'auto_reply', 'auto_reply_hour_start', 'auto_reply_hour_end', 'auto_reply_template_id', 'auto_reply_afterhours_template_id', 'auto_reply_cooldown_hours',
+  'default_currency', 'inbox_sync_on_start'];
 app.get('/api/countries', (_req, res) => res.json(COUNTRIES));
 app.get('/api/settings', (_req, res) => {
   const all = getAllSettings();
@@ -474,6 +488,7 @@ app.put('/api/settings', (req, res) => {
       if (String(b.new_password).length < 4) throw new Error('Şifre en az 4 karakter olmalı');
       if (String(b.current_password || '') !== getSetting('admin_password')) throw new Error('Mevcut şifre hatalı');
       setSetting('admin_password', String(b.new_password));
+      db.prepare('UPDATE users SET pass_hash = ? WHERE username = ?').run(users.hashPassword(String(b.new_password)), 'admin');
     }
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: e.message }); }

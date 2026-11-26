@@ -4,6 +4,7 @@ import { $, esc, fmtPhone, flag, countrySelect, normalizeLocal, fmtDate, fmtDT, 
 import './modules/inbox.js';
 import './modules/leads.js';
 import './modules/rooms.js';
+import './modules/admin.js';
 
 // ───────────────────────── WhatsApp durumu ─────────────────────────
 const WA_LABEL = {
@@ -64,13 +65,14 @@ const CORE_ROUTES = [
   { route: 'home', label: 'Genel Bakış', icon: I.home, group: '' },
   { route: 'new', label: 'Yeni Misafir', icon: I.plus, group: 'Misafir Karşılama' },
   { route: 'guests', label: 'Misafirler', icon: I.users, group: 'Misafir Karşılama' },
-  { route: 'campaigns', label: 'Toplu Gönderim', icon: I.mega, group: 'Mesajlar' },
+  { route: 'campaigns', label: 'Toplu Gönderim', icon: I.mega, group: 'Mesajlar', roles: ['admin', 'sales'] },
   { route: 'replies', label: 'Hızlı Yanıtlar', icon: I.reply, group: 'Mesajlar' },
-  { route: 'templates', label: 'Mesaj Şablonları', icon: I.msg, group: 'Mesajlar' },
+  { route: 'templates', label: 'Mesaj Şablonları', icon: I.msg, group: 'Mesajlar', roles: ['admin', 'sales'] },
   { route: 'history', label: 'Gönderim Geçmişi', icon: I.clock, group: 'Mesajlar' },
   { route: 'settings', label: 'Ayarlar', icon: I.gear, group: 'Yönetim' },
 ];
-const allRoutes = () => [...CORE_ROUTES, ...registry.routes].sort((a, b) => NAV_GROUPS.indexOf(a.group || '') - NAV_GROUPS.indexOf(b.group || ''));
+const canSee = (r) => !r.roles || r.roles.includes(state.user?.role || 'admin');
+const allRoutes = () => [...CORE_ROUTES, ...registry.routes].filter(canSee).sort((a, b) => NAV_GROUPS.indexOf(a.group || '') - NAV_GROUPS.indexOf(b.group || ''));
 
 const KIND_LABEL = { welcome: 'Karşılama', campaign: 'Toplu gönderim', reply: 'Hızlı yanıt' };
 function replyOptions(selected) {
@@ -86,6 +88,7 @@ const pages = {
       <div class="page-head"><div><h1>Genel Bakış</h1><p class="muted">${new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
         <a class="btn btn-primary" href="#new">${I.plus} Yeni Misafir</a></div>
       <div id="wa-slot">${waCard()}</div>
+      <div id="home-sales"></div>
       <div class="grid grid-4" style="margin-top:18px" id="stats-slot">${statTiles(st)}</div>
       <div class="card" style="margin-top:18px">
         <div class="card-head"><h2>Son Misafirler</h2><a class="btn btn-sm" href="#guests">Tümünü gör</a></div>
@@ -246,11 +249,12 @@ const pages = {
     return `
       <div class="page-head"><div><h1>Ayarlar</h1><p class="muted">Otel bilgileri, gönderim davranışı ve güvenlik</p></div></div>
       <div class="grid grid-2" style="align-items:start">
-        <form class="card" id="settings-form">
+        <form class="card ${state.user?.role === 'admin' ? '' : 'hidden'}" id="settings-form">
           <div class="card-head"><h2>Genel</h2></div>
           <div class="form-grid">
             <div class="field span-2"><label>Otel adı</label><input class="input" name="hotel_name" value="${esc(s.hotel_name)}"></div>
             <div class="field"><label>Varsayılan ülke kodu</label><input class="input" name="country_code" value="${esc(s.country_code)}"></div>
+            <div class="field"><label>Teklif para birimi</label><select class="input" name="default_currency">${['EUR', 'TRY', 'USD', 'GBP'].map((c) => `<option ${(s.default_currency || 'EUR') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
             <div class="field"><label>Adımlar arası bekleme (sn)</label><input class="input" type="number" min="0" name="step_delay_sec" value="${esc(s.step_delay_sec)}"></div>
             <div class="field"><label>Misafirler arası bekleme (sn)</label><input class="input" type="number" min="0" name="guest_gap_sec" value="${esc(s.guest_gap_sec)}"></div>
           </div>
@@ -282,8 +286,9 @@ const pages = {
           <div class="actions" style="margin-top:18px"><button class="btn btn-primary" type="submit">Kaydet</button></div>
         </form>
         <div>
+          <div id="settings-extra"></div>
           <form class="card" id="password-form">
-            <div class="card-head"><h2>Panel Şifresi</h2></div>
+            <div class="card-head"><h2>Şifrem</h2></div>
             <div class="form-grid">
               <div class="field span-2"><label>Mevcut şifre</label><input class="input" type="password" name="current_password"></div>
               <div class="field span-2"><label>Yeni şifre</label><input class="input" type="password" name="new_password" minlength="4"></div>
@@ -568,7 +573,7 @@ function afterRender() {
   if (state.route === 'settings') {
     $('#typing-switch').onclick = (e) => e.target.classList.toggle('on');
     $('#autoreply-switch').onclick = (e) => e.target.classList.toggle('on');
-    $('#settings-form').addEventListener('submit', async (e) => {
+    $('#settings-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(e.target).entries());
       body.typing_simulation = $('#typing-switch').classList.contains('on') ? '1' : '0';
@@ -578,7 +583,7 @@ function afterRender() {
     });
     $('#password-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      try { await api('/settings', { method: 'PUT', body: Object.fromEntries(new FormData(e.target).entries()) }); e.target.reset(); toast('Şifre güncellendi', 'ok'); }
+      try { await api('/me/password', { method: 'POST', body: Object.fromEntries(new FormData(e.target).entries()) }); e.target.reset(); toast('Şifre güncellendi', 'ok'); }
       catch (err) { toast(err.message, 'err'); }
     });
   }
@@ -749,12 +754,14 @@ function showLogin() { es?.close(); $('#app').classList.add('hidden'); $('#login
 async function showApp() {
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   state.settings = await api('/settings'); $('#brand-name').textContent = state.settings.hotel_name;
+  if (!state.user) { const me = await api('/me'); state.user = me.user; }
+  $('#who').textContent = state.user ? `${state.user.name} · ${{ admin: 'Yönetici', sales: 'Satış', reception: 'Resepsiyon' }[state.user.role] || state.user.role}` : '';
   connectEvents(); navigate();
 }
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('#login-error').textContent = '';
-  try { await api('/login', { method: 'POST', body: { password: $('#login-pass').value } }); $('#login-pass').value = ''; showApp(); }
+  try { const r = await api('/login', { method: 'POST', body: { username: $('#login-user').value.trim(), password: $('#login-pass').value } }); state.user = r.user; $('#login-pass').value = ''; showApp(); }
   catch (err) { $('#login-error').textContent = err.message; }
 });
 hooks.showLogin = showLogin; hooks.navigate = navigate;
@@ -769,5 +776,6 @@ window.addEventListener('hashchange', navigate);
     $('.brand-mark').innerHTML = `<img src="${me.logo.mark}" alt="">`; $('.brand-mark').classList.add('has-logo');
     $('link[rel=icon]').href = me.logo.mark;
   } else if (me.emoji) { $('.login-logo').textContent = me.emoji; $('.brand-mark').textContent = me.emoji; }
+  state.user = me.user;
   me.authenticated ? showApp() : showLogin();
 })();

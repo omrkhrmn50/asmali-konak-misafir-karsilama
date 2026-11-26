@@ -122,6 +122,42 @@ hızlı yanıt gönderiminde ve engel listesinde de vardır; listede `+` ile yaz
 `{{hitapli}}`: hitap varsa "Ömer Bey", yoksa "Ömer Kahraman" (toplu gönderimde hitabı bilinmeyen kişiler için).
 Örnek: `Hoş geldiniz {{ad}} {{hitap}} 🌿` → *Hoş geldiniz Ömer Bey 🌿*
 
+## Rezervasyon & Satış modülü
+
+Panel, resepsiyon karşılamasının yanında satış ofisinin WhatsApp üzerinden yürüttüğü tüm süreci kapsar. Menü gruplara ayrıldı:
+**Satış** (Gelen Kutusu, Talepler, Takvim, Rezervasyonlar), **Misafir Karşılama**, **Mesajlar**, **Yönetim** (Ayarlar, Odalar & Fiyatlar, Raporlar).
+
+### Kullanıcılar ve yetkiler
+- İlk girişte kullanıcı adı boş bırakılırsa **admin** sayılır; şifre eski panel şifresidir. Ayarlar → Kullanıcılar'dan ekip hesapları açın.
+- **Yönetici**: her şey. **Satış**: gelen kutusu, talepler, rezervasyonlar, takvim, mesajlar; ayar ve kullanıcı yönetemez.
+  **Resepsiyon**: misafir karşılama, sohbet yanıtlama, takvim/rezervasyon görüntüleme; talep, teklif, kampanya ve oda düzenleyemez.
+- Herkes kendi şifresini Ayarlar → Şifrem'den değiştirir. Talep/rezervasyon kayıtlarında kimin açtığı tutulur (raporlarda kullanıcı performansı).
+
+### Gelen Kutusu
+- Hatta yazan herkes solda listelenir (okunmamış sayısı, son mesaj). Telefondan yazılan yanıtlar da "Telefondan" etiketiyle görünür.
+- Sağda sohbet: mesaj yazın, **Enter** gönderir. **/** yazınca hazır yanıtlar filtrelenir (ör. `/teklif`), ⚡ düğmesi de listeyi açar.
+- Fotoğraf, belge ve sesli mesajlar indirilir ve sohbette açılır (`data\media`).
+- **Geçmiş**: WhatsApp'tan son 60 mesajı çeker. **WhatsApp'tan eşitle**: son sohbetleri listeye alır (bağlanınca ilk kez otomatik yapılır).
+- **Talep oluştur**: sohbetten tek tıkla talep kartı açar. **Kapat**: sohbeti listeden kaldırır; misafir tekrar yazarsa yeniden açılır.
+
+### Talepler (satış hattı)
+- Aşamalar: **Yeni talep → Teklif verildi → Ödeme bekleniyor → Onaylandı / Kaybedildi**. Pano görünümünde kartı sürükleyerek aşama değiştirin.
+- Talep kartı: tarihler, kişi/çocuk, oda sayısı, oda kategorisi, kaynak, teklif tutarı, takip hatırlatması, not. Gecikmiş takipler kırmızı görünür ve menüde sayılır.
+- **Teklif**: otelin "teklif" hızlı yanıtındaki `• Giriş tarihi:` gibi satırlar talep bilgileriyle doldurulur. Oda tipi + tarih seçiliyse tutar fiyat listesinden,
+  gecelik fiyat yazarsanız ondan hesaplanır. Metni düzenleyip **WhatsApp'tan gönder** deyince sohbete gider ve aşama "Teklif verildi" olur.
+- **Onaylandı** aşamasında **Rezervasyona çevir** ile kayıt açılır; PMS onay numarasını da yazabilirsiniz.
+
+### Odalar & Fiyatlar, Takvim, Rezervasyonlar
+- Odalar & Fiyatlar: oda tipi, **adet**, kapasite, **taban gecelik fiyat** ve dönem fiyatları (yılbaşı, yaz…). Yunak'ta 6 oda tipi hazır gelir; adetleri ve fiyatları girin.
+- Takvim: ay bazında her oda tipi için boş oda ve gecelik fiyat; dolu günler kırmızı. Hücreye tıklayınca o tarih/oda tipiyle rezervasyon formu açılır.
+  Altta bugünün giriş/çıkış listesi; girişlerde **Karşılama** düğmesi misafiri kaydedip karşılama mesajlarını gönderir.
+- Rezervasyonlar: yaklaşan / oteldekiler / geçmiş / iptal; kapasite aşılırsa uyarır (isterseniz yine de kaydedersiniz).
+- PMS otelde kalır: bu panel satış/iletişim tarafını yönetir; onaylananlar PMS'e elle işlenir, PMS numarası panele yazılır.
+
+### Raporlar
+Dönem seçin (bu ay, son 30/90 gün, yıl, özel): yeni talep, teklif, onay, kayıp, dönüşüm, onaylı tutar; yeni sohbet, gelen/giden mesaj,
+**ilk yanıt süresi**; rezervasyon sayısı/tutarı, oda tipine göre dağılım, 30 günlük doluluk; talep kaynağı, kaybedilme nedenleri, kullanıcı performansı.
+
 ## GitHub'dan kurulum ve otomatik güncelleme (önerilen)
 
 Proje özel bir GitHub deposunda tutulur: `github.com/omrkhrmn50/asmali-konak-misafir-karsilama`.

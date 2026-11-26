@@ -155,7 +155,7 @@ registerModule({
   routes: [
     { route: 'calendar', label: 'Takvim', icon: CAL, group: 'Satış' },
     { route: 'reservations', label: 'Rezervasyonlar', icon: KEY, group: 'Satış' },
-    { route: 'rooms', label: 'Odalar & Fiyatlar', icon: BED, group: 'Yönetim' },
+    { route: 'rooms', label: 'Odalar & Fiyatlar', icon: BED, group: 'Yönetim', roles: ['admin'] },
   ],
   pages: {
     calendar: calendarPage,

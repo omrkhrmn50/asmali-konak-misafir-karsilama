@@ -15,7 +15,8 @@
       <h1 id="login-title">Asmalı Konak</h1>
       <p class="muted">Misafir Karşılama · Resepsiyon Paneli</p>
       <form id="login-form" autocomplete="off">
-        <input class="input" type="password" id="login-pass" placeholder="Panel şifresi" autofocus>
+        <input class="input" type="text" id="login-user" placeholder="Kullanıcı adı (boş bırakılırsa: admin)" autocomplete="username">
+        <input class="input" type="password" id="login-pass" placeholder="Şifre" autofocus autocomplete="current-password">
         <div class="login-error" id="login-error"></div>
         <button class="btn btn-primary btn-lg" type="submit">Giriş Yap</button>
       </form>
@@ -37,6 +38,7 @@
           <div class="dot"></div>
           <div><b>WhatsApp</b><span>Bağlanıyor…</span></div>
         </div>
+        <div class="small muted" id="who" style="text-align:center"></div>
         <button class="btn btn-ghost btn-sm" id="logout-btn">Çıkış yap</button>
       </div>
     </aside>
