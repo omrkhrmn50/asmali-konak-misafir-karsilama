@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'node:path';
+import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { db, ROOT, HOTEL, getSetting, setSetting, getAllSettings } from './db.js';
 import * as wa from './whatsapp.js';
@@ -95,6 +96,13 @@ app.get('/api/events', (req, res) => {
 app.post('/api/whatsapp/logout', async (_req, res) => { await wa.logout(); res.json({ ok: true }); });
 app.post('/api/whatsapp/restart', async (_req, res) => { wa.restart(); res.json({ ok: true }); });
 app.get('/api/whatsapp/diagnostics', async (_req, res) => res.json(await wa.diagnostics()));
+app.post('/api/whatsapp/screenshot', async (_req, res) => {
+  try { res.json(await wa.screenshot()); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.get('/api/whatsapp/screenshot.png', (_req, res) => {
+  if (!fs.existsSync(wa.SCREENSHOT_PATH)) return res.status(404).end();
+  res.setHeader('Cache-Control', 'no-store'); res.sendFile(wa.SCREENSHOT_PATH);
+});
 
 // ---------- Şablonlar ----------
 const parseTpl = (t) => ({ ...t, steps: JSON.parse(t.steps), is_default: !!t.is_default });

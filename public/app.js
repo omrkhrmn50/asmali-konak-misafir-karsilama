@@ -642,11 +642,17 @@ document.addEventListener('click', async (e) => {
         const d = await api('/whatsapp/diagnostics');
         const row = (k, v, ok) => `<div><span style="display:inline-block;width:160px">${k}</span><b style="color:${ok === false ? 'var(--red)' : ok ? 'var(--green)' : 'inherit'}">${esc(v)}</b></div>`;
         if (box) box.innerHTML =
-          row('Tarayıcı', d.browserPath || 'bulunamadı', d.browserExists) +
+          row('Tarayıcı', `${d.browserPath || 'bulunamadı'}${d.browserVersion ? ` (sürüm ${d.browserVersion})` : ''}`, d.browserExists) +
           row('WhatsApp Web erişimi', d.web?.ok ? `erişildi (${d.web.ms} ms)` : `erişilemedi: ${d.web?.error || ''}`, !!d.web?.ok) +
           row('Durum', `${d.status}${d.startedAgoSec != null ? ` · ${d.startedAgoSec} sn` : ''} · ${d.attempts}. deneme`) +
           (d.error ? row('Son hata', d.error, false) : '') +
-          row('Sistem', `Node ${d.node} · ${d.platform}`);
+          row('Sistem', `Node ${d.node} · ${d.platform}`) +
+          `<div style="margin-top:8px"><button class="btn btn-sm" data-act="wa-shot">Tarayıcı ekranını göster</button></div><div id="wa-shot"></div>`;
+        break;
+      }
+      case 'wa-shot': {
+        const r = await api('/whatsapp/screenshot', { method: 'POST' });
+        $('#wa-shot').innerHTML = `<p class="small muted" style="margin:8px 0 4px">${esc(r.title || '')} · ${esc(r.url || '')}</p><img src="/api/whatsapp/screenshot.png?t=${Date.now()}" style="max-width:100%;border-radius:10px;border:1px solid var(--line)">`;
         break;
       }
       case 'wa-logout':

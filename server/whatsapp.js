@@ -161,11 +161,35 @@ setInterval(() => {
   }
 }, 30000);
 
+/** Chrome/Edge sürümünü kurulum klasöründeki sürüm dizininden okur (Windows) veya --version ile (diğer). */
+function browserVersion(p) {
+  if (!p) return null;
+  try {
+    const dir = path.dirname(p);
+    const v = fs.readdirSync(dir).filter((d) => /^\d+\.\d+\.\d+\.\d+$/.test(d)).sort((a, b) => Number(b.split('.')[0]) - Number(a.split('.')[0]))[0];
+    if (v) return v;
+  } catch {}
+  try { return require('node:child_process').execFileSync(p, ['--version'], { timeout: 5000 }).toString().trim(); } catch {}
+  return null;
+}
+
+export const SCREENSHOT_PATH = path.join(DATA_DIR, 'son-ekran.png');
+/** Tarayıcının o an gösterdiği sayfanın görüntüsünü data/son-ekran.png'ye kaydeder. */
+export async function screenshot() {
+  const page = client?.pupPage;
+  if (!page) throw new Error('Tarayıcı sayfası henüz yok');
+  await page.screenshot({ path: SCREENSHOT_PATH, fullPage: false });
+  let title = '', url = '';
+  try { title = await page.title(); url = page.url(); } catch {}
+  return { path: SCREENSHOT_PATH, title, url };
+}
+
 /** Sunucudan WhatsApp Web'e erişim ve tarayıcı kontrolü (panelde tanılama için). */
 export async function diagnostics() {
   const out = {
     browserPath: state.browserPath,
     browserExists: !!(state.browserPath && fs.existsSync(state.browserPath)),
+    browserVersion: browserVersion(state.browserPath),
     status: state.status,
     error: state.error,
     attempts: state.attempts,
