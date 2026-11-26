@@ -207,6 +207,9 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 36px;
 .switch.on::after { transform: translateX(18px); }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line-2); }
 .switch-row:last-child { border-bottom: 0; }
+.switch-row.wrap { flex-wrap: wrap; }
+.switch-row .segment { flex-shrink: 0; }
+.segment button { white-space: nowrap; }
 .switch-row b { display: block; font-weight: 500; }
 .switch-row span { color: var(--text-2); font-size: 13px; }
 
@@ -349,6 +352,8 @@ tbody tr:hover { background: var(--surface-2); }
 
 /* Şablon sayfası düzeni */
 .tpl-layout { grid-template-columns: 250px minmax(0, 1fr) minmax(300px, .8fr); align-items: start; }
+.reply-layout { grid-template-columns: 340px minmax(0, 1fr); align-items: start; }
+@media (max-width: 900px) { .reply-layout { grid-template-columns: 1fr; } }
 .page-head .actions { flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 1180px) {
   .tpl-layout { grid-template-columns: 250px minmax(0, 1fr); }

@@ -92,6 +92,22 @@ route -p add 192.168.1.128 mask 255.255.255.128 192.168.2.1
 yalnızca daha önce otelde konaklamış, numarası bilinen kişilere göndermek şikâyet riskini azaltır.
 "İPTAL" yazan misafir otomatik olarak engel listesine alınır ve bir daha kampanya mesajı almaz.
 
+### Hızlı yanıtlar ve otomatik yanıt (Rezervasyon & Satış hattı)
+
+**Hızlı Yanıtlar** sayfasında otelin hazır yanıt şablonları listelenir (Yunak Evleri'nde 15 konu + 5 kısa yanıt:
+konaklama/fiyat talebi, otel tanıtımı, teklif, rezervasyon ve ödeme, yılbaşı programı, Caverna Restaurant, konum,
+transfer/balon, acente, organizasyon, resepsiyon yönlendirme, değişiklik/iptal, doluluk; dekont alındı, onay, takip, teşekkür…).
+
+- Soldan konuyu seçin, sağda WhatsApp görünümünde önizleyin.
+- **Metni kopyala** → WhatsApp'ta yapıştırın, ya da numarayı yazıp **WhatsApp'tan gönder** → panel sizin yerinize gönderir.
+- Metinleri **Mesaj Şablonları** sayfasından ("Hızlı yanıt" türü) düzenleyebilir, yenilerini ekleyebilirsiniz.
+
+**Otomatik yanıt** (Ayarlar → Otomatik Yanıt, varsayılan **kapalı**): açıldığında bu hatta yazan yeni kişilere ilk mesajlarında
+mesai içinde (09–18) "Otomatik karşılama mesajı", mesai dışında "Mesai dışı otomatik yanıt" şablonu gönderilir.
+Son 24 saat içinde mesaj gönderdiğimiz numaralara (karşılama yapılan misafirler, kampanya alıcıları, yanıt verilenler)
+tekrar otomatik yanıt gitmez; "İPTAL" yazanlar yine engel listesine alınır.
+Açmadan önce şablonlardaki resepsiyon numarasının doğru olduğunu teyit edin.
+
 ### Şablon değişkenleri
 
 `{{ad}}` `{{soyad}}` `{{adsoyad}}` `{{hitap}}` `{{hitapli}}` `{{oda}}` `{{otel}}` `{{giris}}` `{{cikis}}` `{{tarih}}`

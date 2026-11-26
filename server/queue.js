@@ -108,9 +108,48 @@ export function refreshCampaignStatus(campaignId) {
   db.prepare('UPDATE campaigns SET status = ? WHERE id = ?').run(open ? 'active' : 'done', campaignId);
 }
 
-export function enqueueDirect(phone, body) {
-  db.prepare('INSERT INTO messages(guest_id, phone, step_index, body, scheduled_at) VALUES(NULL, ?, 0, ?, ?)')
-    .run(phone, body, Date.now());
+export function enqueueDirect(phone, body, source = '') {
+  db.prepare('INSERT INTO messages(guest_id, phone, step_index, body, scheduled_at, source) VALUES(NULL, ?, 0, ?, ?, ?)')
+    .run(phone, body, Date.now(), source);
+}
+
+/** Şablonun (kind = reply) adımlarını bir numaraya doğrudan kuyruğa alır. */
+export function enqueueReply(phone, template, source = 'reply') {
+  const steps = JSON.parse(template.steps);
+  const stepDelay = Number(getSetting('step_delay_sec')) || 0;
+  const ins = db.prepare('INSERT INTO messages(guest_id, phone, step_index, body, scheduled_at, source) VALUES(NULL, ?, ?, ?, ?, ?)');
+  let offset = 0;
+  steps.forEach((s, i) => {
+    if (i > 0) offset += (s.delay != null && s.delay !== '' ? Number(s.delay) : stepDelay) * 1000;
+    const body = renderTemplate(s.body, {});
+    if (body) ins.run(phone, i, body, Date.now() + offset, source);
+  });
+  return steps.length;
+}
+
+/**
+ * Otomatik yanıt: gelen mesaja mesai saatine göre "karşılama" ya da "mesai dışı" şablonuyla cevap verir.
+ * Son N saat içinde bu numaraya herhangi bir mesaj gitmişse (karşılama, kampanya, yanıt) tekrar yanıt vermez.
+ */
+function maybeAutoReply(phone, body) {
+  if (getSetting('auto_reply') !== '1' || isBlocked(phone)) return false;
+  const hours = Math.max(1, Number(getSetting('auto_reply_cooldown_hours')) || 24);
+  const recent = db.prepare(
+    `SELECT 1 FROM messages WHERE phone = ? AND status IN ('sent','pending','sending')
+     AND created_at > datetime('now','localtime', ?) LIMIT 1`
+  ).get(phone, `-${hours} hours`);
+  if (recent) return false;
+  const h = new Date().getHours();
+  const start = Number(getSetting('auto_reply_hour_start')) || 0;
+  const end = Number(getSetting('auto_reply_hour_end')) || 24;
+  const inHours = h >= start && h < end;
+  const tplId = Number(getSetting(inHours ? 'auto_reply_template_id' : 'auto_reply_afterhours_template_id'));
+  const tpl = tplId ? db.prepare(`SELECT * FROM templates WHERE id = ?`).get(tplId) : null;
+  if (!tpl) return false;
+  enqueueReply(phone, tpl, 'auto');
+  wa.events.emit('message', { status: 'queued', phone, auto: true });
+  console.log('[auto-reply]', phone, inHours ? 'mesai içi' : 'mesai dışı', `← "${String(body).slice(0, 40)}"`);
+  return true;
 }
 
 async function tick() {
@@ -172,7 +211,9 @@ async function tick() {
   }
 }
 
-const OPTOUT = /^\s*(iptal|i̇ptal|dur|stop|çık|cik|unsubscribe|istemiyorum)\s*[.!]*\s*$/i;
+// Türkçe büyük İ/I, JS'in /i bayrağıyla eşleşmez; önce Türkçe kurallarla küçült
+const trLower = (t) => String(t || '').replace(/İ/g, 'i').replace(/I/g, 'ı').toLocaleLowerCase('tr');
+const OPTOUT = /^\s*(iptal|ıptal|dur|stop|çık|cik|unsubscribe|istemiyorum)\s*[.!]*\s*$/;
 
 export function startWorker() {
   // Sunucu yeniden başladıysa 'sending' takılı kalanları geri al
@@ -180,7 +221,7 @@ export function startWorker() {
 
   // Gelen "İPTAL" yanıtlarını engel listesine al
   wa.events.on('inbound', ({ phone, body }) => {
-    if (!OPTOUT.test(body || '')) return;
+    if (!OPTOUT.test(trLower(body))) { maybeAutoReply(phone, body); return; }
     db.prepare(`INSERT OR IGNORE INTO blocklist(phone, reason) VALUES(?, 'Misafir İPTAL yazdı')`).run(phone);
     const r = db.prepare(`UPDATE messages SET status='cancelled', error='Alıcı iptal etti'
                           WHERE phone = ? AND status = 'pending' AND campaign_id IS NOT NULL`).run(phone);

@@ -50,6 +50,8 @@ function confirmModal({ title, text, okText = 'Onayla', danger = false }) {
 
 // ───────────────────────── İkonlar ─────────────────────────
 const I = {
+  reply: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5l7 7-7 7"/><path d="M4 5v4a6 6 0 0 0 6 6h10" transform="scale(-1,1) translate(-24,0)"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
@@ -173,11 +175,17 @@ const ROUTES = [
   ['new', 'Yeni Misafir', I.plus],
   ['guests', 'Misafirler', I.users],
   ['campaigns', 'Toplu Gönderim', I.mega],
+  ['replies', 'Hızlı Yanıtlar', I.reply],
   ['templates', 'Mesaj Şablonları', I.msg],
   ['history', 'Gönderim Geçmişi', I.clock],
   ['settings', 'Ayarlar', I.gear],
 ];
 
+const KIND_LABEL = { welcome: 'Karşılama', campaign: 'Toplu gönderim', reply: 'Hızlı yanıt' };
+function replyOptions(selected) {
+  const tpls = state.templates.filter((t) => t.kind === 'reply');
+  return `<option value="">— Gönderme —</option>` + tpls.map((t) => `<option value="${t.id}" ${Number(selected) === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+}
 const pages = {
   // ── Genel Bakış ──
   async home() {
@@ -196,7 +204,7 @@ const pages = {
 
   // ── Yeni Misafir ──
   async new() {
-    const tpls = state.templates.filter((t) => t.kind !== 'campaign');
+    const tpls = state.templates.filter((t) => t.kind === 'welcome');
     const def = tpls.find((t) => t.is_default) || tpls[0];
     return `
       <div class="page-head"><div><h1>Yeni Misafir</h1><p class="muted">Bilgileri girin, karşılama mesajı otomatik gönderilsin.</p></div></div>
@@ -242,6 +250,44 @@ const pages = {
       <div class="card" id="guest-list">${guestTable(guests)}</div>`;
   },
 
+  // ── Hızlı Yanıtlar ──
+  async replies() {
+    const all = state.templates.filter((t) => t.kind === 'reply').sort((a, b) => a.id - b.id);
+    const q = (state.replyQuery || '').toLocaleLowerCase('tr');
+    const tpls = q ? all.filter((t) => (t.name + ' ' + t.steps.map((s) => s.body).join(' ')).toLocaleLowerCase('tr').includes(q)) : all;
+    const cur = all.find((t) => t.id === state.replyId) || tpls[0] || all[0];
+    state.replyId = cur?.id;
+    const s = state.settings;
+    const autoOn = s.auto_reply === '1';
+    const isAuto = cur && [Number(s.auto_reply_template_id), Number(s.auto_reply_afterhours_template_id)].includes(cur.id);
+    return `
+      <div class="page-head"><div><h1>Hızlı Yanıtlar</h1><p class="muted">Rezervasyon ve satış sorularına tek tıkla hazır yanıt gönderin ya da kopyalayın.</p></div>
+        <div class="actions"><span class="small muted">Otomatik yanıt: ${autoOn ? '<b style="color:var(--green)">Açık</b>' : 'Kapalı'}</span><a class="btn btn-sm" href="#settings">Ayarlar</a><a class="btn btn-sm" href="#templates">${I.msg} Düzenle</a></div></div>
+      ${all.length ? `
+      <div class="grid reply-layout">
+        <div class="card" style="padding:12px">
+          <input class="input" id="reply-search" placeholder="Yanıt ara…" value="${esc(state.replyQuery || '')}" style="margin-bottom:10px">
+          <div class="tpl-list">${tpls.map((t) => `
+            <div class="tpl-item ${t.id === state.replyId ? 'active' : ''}" data-act="reply-select" data-id="${t.id}">
+              <div><b>${esc(t.name)}</b><span>${esc(t.steps[0]?.body.replace(/\s+/g, ' ').slice(0, 64) || '')}…</span></div>
+            </div>`).join('') || '<div class="empty small">Eşleşen yanıt yok</div>'}</div>
+        </div>
+        ${cur ? `
+        <div class="card">
+          <div class="card-head"><h3>${esc(cur.name)}</h3>${isAuto ? badge(autoOn ? 'sent' : 'pending', autoOn ? 'Otomatik yanıt' : 'Otomatik (kapalı)') : ''}</div>
+          <div id="reply-preview">${phonePreview(cur.steps, { first_name: 'Misafir', phone: '' }, { showDelay: false })}</div>
+          <div class="actions" style="margin-top:16px;justify-content:space-between;flex-wrap:wrap">
+            <button class="btn" data-act="reply-copy" data-id="${cur.id}">${I.copy} Metni kopyala</button>
+            <div class="actions" style="flex:1;min-width:280px;justify-content:flex-end">
+              <input class="input" id="reply-phone" placeholder="0532 123 45 67" inputmode="tel" style="flex:1;max-width:220px">
+              <button class="btn btn-wa" data-act="reply-send" data-id="${cur.id}">${I.send} WhatsApp'tan gönder</button>
+            </div>
+          </div>
+          ${state.wa.status !== 'ready' ? '<p class="small muted" style="margin-top:10px">WhatsApp bağlı değil; gönderilen yanıt bağlantı kurulunca iletilir.</p>' : ''}
+        </div>` : ''}
+      </div>` : `<div class="card empty"><div class="ic">💬</div>Bu otel için hızlı yanıt tanımlı değil. <a href="#templates">Mesaj Şablonları</a>'ndan “Hızlı yanıt” türünde şablon ekleyin.</div>`}`;
+  },
+
   // ── Şablonlar ──
   async templates() {
     const tpls = state.templates;
@@ -254,7 +300,7 @@ const pages = {
       <div class="grid tpl-layout">
         <div class="card" style="padding:12px"><div class="tpl-list">${tpls.map((t) => `
           <div class="tpl-item ${t.id === state.tplId ? 'active' : ''}" data-act="tpl-select" data-id="${t.id}">
-            <div><b>${esc(t.name)}</b><span>${t.kind === 'campaign' ? 'Toplu gönderim' : 'Karşılama'} · ${t.steps.length} adım${t.is_default ? ' · Varsayılan' : ''}</span></div>
+            <div><b>${esc(t.name)}</b><span>${KIND_LABEL[t.kind] || 'Karşılama'} · ${t.steps.length} adım${t.is_default ? ' · Varsayılan' : ''}</span></div>
           </div>`).join('')}</div></div>
         <div class="card" id="tpl-editor"></div>
         <div class="card"><div class="card-head"><h3>Önizleme</h3><span class="small muted">Örnek misafir</span></div><div id="tpl-preview"></div>
@@ -291,7 +337,7 @@ const pages = {
         <tbody>${rows.length ? rows.map((m) => `
           <tr>
             <td class="mono small muted">${fmtDT(m.sent_at || m.created_at)}</td>
-            <td class="cell-name"><b>${esc(m.first_name ? `${m.first_name} ${m.last_name || ''}`.trim() : 'Test / Doğrudan')}</b><span>${m.room ? 'Oda ' + esc(m.room) : (m.campaign_name ? '📣 ' + esc(m.campaign_name) : '')}</span></td>
+            <td class="cell-name"><b>${esc(m.first_name ? `${m.first_name} ${m.last_name || ''}`.trim() : ({ auto: 'Otomatik yanıt', reply: 'Hızlı yanıt', test: 'Test' }[m.source] || 'Doğrudan'))}</b><span>${m.room ? 'Oda ' + esc(m.room) : (m.campaign_name ? '📣 ' + esc(m.campaign_name) : '')}</span></td>
             <td class="mono small">${esc(fmtPhone(m.phone))}</td>
             <td class="small" style="max-width:380px"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(m.body)}">${esc(m.body)}</div>${m.error ? `<div class="small" style="color:var(--red)">${esc(m.error)}</div>` : ''}</td>
             <td>${badge(m.status)}</td>
@@ -326,6 +372,19 @@ const pages = {
           <div class="switch-row" style="margin-top:14px">
             <div><b>“Yazıyor…” simülasyonu</b><span>Mesajdan önce kısa süre yazıyor görünür; daha doğal algılanır.</span></div>
             <button type="button" class="switch ${s.typing_simulation === '1' ? 'on' : ''}" id="typing-switch"></button>
+          </div>
+          <div class="card-head" style="margin-top:26px"><h2>Otomatik Yanıt</h2></div>
+          <p class="muted small" style="margin-bottom:14px">Bu hatta yazan yeni kişilere ilk mesajlarında otomatik yanıt gönderilir: mesai içinde “karşılama”, mesai dışında “mesai dışı” şablonu. Son ${esc(s.auto_reply_cooldown_hours || 24)} saat içinde mesaj gönderdiğimiz numaralara (misafirler, kampanya alıcıları) tekrar yanıt verilmez.</p>
+          <div class="switch-row" style="padding-top:0">
+            <div><b>Otomatik yanıt</b><span>Kapalıyken hızlı yanıtlar yalnızca elle gönderilir.</span></div>
+            <button type="button" class="switch ${s.auto_reply === '1' ? 'on' : ''}" id="autoreply-switch"></button>
+          </div>
+          <div class="form-grid" style="margin-top:12px">
+            <div class="field"><label>Mesai başlangıcı (saat)</label><input class="input" type="number" min="0" max="23" name="auto_reply_hour_start" value="${esc(s.auto_reply_hour_start)}"></div>
+            <div class="field"><label>Mesai bitişi (saat)</label><input class="input" type="number" min="1" max="24" name="auto_reply_hour_end" value="${esc(s.auto_reply_hour_end)}"></div>
+            <div class="field"><label>Mesai içi yanıt</label><select class="input" name="auto_reply_template_id">${replyOptions(s.auto_reply_template_id)}</select></div>
+            <div class="field"><label>Mesai dışı yanıt</label><select class="input" name="auto_reply_afterhours_template_id">${replyOptions(s.auto_reply_afterhours_template_id)}</select></div>
+            <div class="field"><label>Aynı numaraya en az (saat)</label><input class="input" type="number" min="1" name="auto_reply_cooldown_hours" value="${esc(s.auto_reply_cooldown_hours)}"></div>
           </div>
           <div class="actions" style="margin-top:18px"><button class="btn btn-primary" type="submit">Kaydet</button></div>
         </form>
@@ -494,9 +553,9 @@ function tplEditor() {
     <div class="form-grid">
       <div class="field span-2"><label>Şablon adı</label><input class="input" id="tpl-name" value="${esc(d.name)}"></div>
     </div>
-    <div class="switch-row"><div><b>Şablon türü</b><span>Karşılama: yeni misafir girişinde. Toplu gönderim: kampanyalarda.</span></div>
-      <div class="segment" id="tpl-kind"><button type="button" data-v="welcome" class="${d.kind !== 'campaign' ? 'active' : ''}">Karşılama</button><button type="button" data-v="campaign" class="${d.kind === 'campaign' ? 'active' : ''}">Toplu gönderim</button></div></div>
-    <div class="switch-row ${d.kind === 'campaign' ? 'hidden' : ''}"><div><b>Varsayılan şablon</b><span>Yeni misafir formunda otomatik seçilir.</span></div><button type="button" class="switch ${d.is_default ? 'on' : ''}" id="tpl-default"></button></div>
+    <div class="switch-row wrap"><div><b>Şablon türü</b><span>Karşılama: yeni misafir girişinde. Toplu gönderim: kampanyalarda. Hızlı yanıt: gelen sorulara tek tıkla / otomatik.</span></div>
+      <div class="segment" id="tpl-kind"><button type="button" data-v="welcome" class="${!['campaign','reply'].includes(d.kind) ? 'active' : ''}">Karşılama</button><button type="button" data-v="campaign" class="${d.kind === 'campaign' ? 'active' : ''}">Toplu gönderim</button><button type="button" data-v="reply" class="${d.kind === 'reply' ? 'active' : ''}">Hızlı yanıt</button></div></div>
+    <div class="switch-row ${d.kind !== 'welcome' ? 'hidden' : ''}"><div><b>Varsayılan şablon</b><span>Yeni misafir formunda otomatik seçilir.</span></div><button type="button" class="switch ${d.is_default ? 'on' : ''}" id="tpl-default"></button></div>
     <p class="small muted" style="margin:10px 0 6px">Değişken eklemek için tıklayın:</p>
     <div class="chips" style="margin-bottom:16px">${VARS.map(([k, l]) => `<button type="button" class="chip" data-act="tpl-var" data-v="${k}" title="${l}">{{${k}}}</button>`).join('')}</div>
     <div style="display:grid;gap:12px" id="tpl-steps">${d.steps.map((s, i) => `
@@ -535,7 +594,7 @@ async function navigate() {
   renderNav();
   const main = $('#main');
   try {
-    if (!state.templates.length || ['new', 'templates'].includes(state.route)) state.templates = await api('/templates');
+    if (!state.templates.length || ['new', 'templates', 'replies', 'settings'].includes(state.route)) state.templates = await api('/templates');
     if (!state.settings.hotel_name) state.settings = await api('/settings');
     main.innerHTML = `<div class="page">${await pages[state.route]()}</div>`;
     afterRender();
@@ -600,12 +659,17 @@ function afterRender() {
     });
     updateCampPreview();
   }
+  if (state.route === 'replies') {
+    $('#reply-search')?.addEventListener('input', (e) => { state.replyQuery = e.target.value; const v = e.target.value; navigate().then(() => { const i = $('#reply-search'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }); });
+  }
   if (state.route === 'settings') {
     $('#typing-switch').onclick = (e) => e.target.classList.toggle('on');
+    $('#autoreply-switch').onclick = (e) => e.target.classList.toggle('on');
     $('#settings-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(e.target).entries());
       body.typing_simulation = $('#typing-switch').classList.contains('on') ? '1' : '0';
+      body.auto_reply = $('#autoreply-switch').classList.contains('on') ? '1' : '0';
       try { await api('/settings', { method: 'PUT', body }); state.settings = await api('/settings'); $('#brand-name').textContent = state.settings.hotel_name; toast('Ayarlar kaydedildi', 'ok'); }
       catch (err) { toast(err.message, 'err'); }
     });
@@ -698,6 +762,19 @@ document.addEventListener('click', async (e) => {
       case 'block-del': await api(`/blocklist/${id}`, { method: 'DELETE' }); toast('Kaldırıldı'); navigate(); break;
       case 'hist-filter': state.histFilter = el.dataset.v; navigate(); break;
       case 'tpl-select': state.tplId = Number(id); navigate(); break;
+      case 'reply-select': state.replyId = Number(id); navigate(); break;
+      case 'reply-copy': {
+        const t = state.templates.find((x) => x.id === Number(id));
+        const text = t.steps.map((st) => renderLocal(st.body, {})).join('\n\n');
+        try { await navigator.clipboard.writeText(text); toast('Metin kopyalandı', 'ok'); }
+        catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Metin kopyalandı', 'ok'); }
+        break;
+      }
+      case 'reply-send': {
+        const phone = $('#reply-phone').value.trim(); if (!phone) throw new Error('Gönderilecek numarayı girin');
+        const r = await api(`/templates/${id}/send`, { method: 'POST', body: { phone } });
+        $('#reply-phone').value = ''; toast(`Yanıt kuyruğa alındı · ${fmtPhone(r.phone)}`, 'ok'); break;
+      }
       case 'tpl-new': state.tplId = -1; state.tplDraft = { name: 'Yeni Şablon', kind: 'welcome', steps: [{ body: 'Hoş geldiniz {{ad}} {{hitap}} 🌿', delay: 0 }], is_default: false }; tplEditor(); break;
       case 'tpl-var': {
         const ta = document.activeElement?.classList?.contains('tpl-body') ? document.activeElement : $('.tpl-body');

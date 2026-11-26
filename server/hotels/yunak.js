@@ -1,16 +1,20 @@
 /** Yunak Evleri Cappadocia otel profili */
+import { replyTemplates } from './yunak-yanitlar.js';
+
 export default {
   id: 'yunak',
   name: 'Yunak Evleri Cappadocia',
   shortName: 'Yunak Evleri',
   emoji: '🏰',
   logo: { mark: '/logos/yunak-mark.png', full: '/logos/yunak.png' },
-  seedVersion: 1,
+  seedVersion: 2,
   instagram: 'https://www.instagram.com/yunakevleri/',
   welcomeTemplateName: 'Standart Karşılama',
   campaignTemplateName: 'Yeni Yıl Daveti',
   get welcomeSteps() { return welcomeSteps; },
   get campaignSteps() { return campaignSteps; },
+  /** Rezervasyon & Satış Ofisi hızlı yanıtları ve otomatik yanıtlar */
+  get replyTemplates() { return replyTemplates; },
 };
 
 export const welcomeSteps = [

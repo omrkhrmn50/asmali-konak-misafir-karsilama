@@ -70,6 +70,21 @@ WhatsApp numarasından gider. Kaynak kod özel bir GitHub deposunda; sunucu 10 d
 - İlk oluşturulan GitHub anahtarı yanlışlıkla sohbete yapıştırıldığı için iptal edilip yenisi üretildi.
 - Kampanya şablonu otelin **"Yıl sonuna özel %10 indirim"** metniyle değiştirildi ve GitHub'a gönderildi (otomatik güncellemenin ilk gerçek testi).
 
+### 21–25 Kasım — Yunak Evleri ve QR düzeltmesi
+- Proje ikinci otel için **otel profilleri** yapısına geçirildi (`server/hotels/asmali.js`, `yunak.js`; seçim `data\otel.txt`).
+- Yunak Evleri sunucusuna (10.50.20.2) GitHub'dan kurulum; Yunak logosu giriş ekranı, menü ve sekme simgesine eklendi.
+- "QR çıkmıyor" sorunu: WhatsApp 23 Kasım'da oturumsuz tarayıcıları yeni `/login/` sayfasına yönlendirmeye başladı; whatsapp-web.js
+  düzeltme commit'ine (38eb45b) sabitlendi. Panele **Tanılama** (tarayıcı sürümü, WhatsApp Web erişimi, ekran görüntüsü),
+  3 dakikada takılırsa yeniden başlatan bekçi ve şifresiz `/api/health` ucu eklendi.
+
+### 26 Kasım — Yunak hızlı yanıtlar ve otomatik yanıt
+- Yunak Rezervasyon & Satış Ofisi'nin Word belgesindeki **15 yanıt şablonu + 5 kısa yanıt** sisteme ayrı ayrı eklendi
+  (`server/hotels/yunak-yanitlar.js`, şablon türü "Hızlı yanıt").
+- Yeni **Hızlı Yanıtlar** sayfası: ara, önizle, metni kopyala veya numaraya tek tıkla gönder.
+- **Otomatik yanıt** (Ayarlar, varsayılan kapalı): mesai içi/dışı şablonu, saat aralığı, aynı numaraya 24 saatte bir.
+- Gönderim geçmişinde kaynak etiketi (Hızlı yanıt / Otomatik yanıt / Test).
+- Hata düzeltmesi: "İPTAL" (Türkçe büyük İ) yanıtı önceden tanınmıyordu, artık engel listesine alınıyor.
+
 ## 5. Sunucuda işletim
 
 - Sistem Windows açılışında arka planda başlar (`servis-kur.bat` ile kurulu).

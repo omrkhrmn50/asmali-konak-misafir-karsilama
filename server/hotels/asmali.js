@@ -11,6 +11,7 @@ export default {
   campaignTemplateName: 'Yılbaşı Daveti',
   get welcomeSteps() { return welcomeSteps; },
   get campaignSteps() { return campaignSteps; },
+  replyTemplates: [],
 };
 
 export const welcomeSteps = [

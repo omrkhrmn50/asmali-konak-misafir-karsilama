@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 import crypto from 'node:crypto';
 import { db, ROOT, HOTEL, getSetting, setSetting, getAllSettings } from './db.js';
 import * as wa from './whatsapp.js';
-import { enqueueGuest, enqueueDirect, renderTemplate, startWorker, scheduleCampaign, refreshCampaignStatus } from './queue.js';
+import { enqueueGuest, enqueueDirect, enqueueReply, renderTemplate, startWorker, scheduleCampaign, refreshCampaignStatus } from './queue.js';
 import { normalizePhone, isValidPhone } from './phone.js';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -120,10 +120,10 @@ app.get('/api/templates', (req, res) => {
   const kind = String(req.query.kind || '');
   const rows = kind
     ? db.prepare('SELECT * FROM templates WHERE kind = ? ORDER BY is_default DESC, name').all(kind)
-    : db.prepare('SELECT * FROM templates ORDER BY kind, is_default DESC, name').all();
+    : db.prepare(`SELECT * FROM templates ORDER BY CASE kind WHEN 'welcome' THEN 0 WHEN 'campaign' THEN 1 ELSE 2 END, is_default DESC, id`).all();
   res.json(rows.map(parseTpl));
 });
-const cleanKind = (k) => (k === 'campaign' ? 'campaign' : 'welcome');
+const cleanKind = (k) => (['campaign', 'reply'].includes(k) ? k : 'welcome');
 function validateSteps(steps) {
   if (!Array.isArray(steps) || steps.length === 0) throw new Error('En az bir mesaj adımı gerekli');
   return steps.map((s) => ({
@@ -252,9 +252,22 @@ app.post('/api/messages/test', (req, res) => {
     if (phone.length < 10) throw new Error('Geçerli bir telefon numarası girin');
     const body = String(req.body.body || '').trim();
     if (!body) throw new Error('Mesaj boş olamaz');
-    enqueueDirect(phone, body);
+    enqueueDirect(phone, body, 'test');
     wa.events.emit('message', { status: 'queued' });
     res.json({ ok: true });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+// Hızlı yanıt: şablonu bir numaraya doğrudan gönder
+app.post('/api/templates/:id/send', (req, res) => {
+  try {
+    const t = db.prepare('SELECT * FROM templates WHERE id = ?').get(req.params.id);
+    if (!t) throw new Error('Şablon bulunamadı');
+    const phone = normalizePhone(req.body.phone);
+    if (!isValidPhone(phone)) throw new Error('Geçerli bir telefon numarası girin');
+    if (db.prepare('SELECT 1 FROM blocklist WHERE phone = ?').get(phone)) throw new Error('Bu numara engel listesinde');
+    const count = enqueueReply(phone, t, 'reply');
+    wa.events.emit('message', { status: 'queued' });
+    res.json({ ok: true, count, phone });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 app.post('/api/messages/:id/cancel', (req, res) => {
@@ -433,7 +446,8 @@ app.delete('/api/blocklist/:phone', (req, res) => {
 
 // ---------- Ayarlar ----------
 const PUBLIC_SETTINGS = ['hotel_name', 'country_code', 'step_delay_sec', 'guest_gap_sec', 'typing_simulation',
-  'campaign_gap_sec', 'campaign_daily_limit', 'campaign_hour_start', 'campaign_hour_end'];
+  'campaign_gap_sec', 'campaign_daily_limit', 'campaign_hour_start', 'campaign_hour_end',
+  'auto_reply', 'auto_reply_hour_start', 'auto_reply_hour_end', 'auto_reply_template_id', 'auto_reply_afterhours_template_id', 'auto_reply_cooldown_hours'];
 app.get('/api/settings', (_req, res) => {
   const all = getAllSettings();
   res.json(Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, all[k]])));

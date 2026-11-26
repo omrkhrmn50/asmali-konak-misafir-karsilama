@@ -96,6 +96,7 @@ for (const sql of [
   `ALTER TABLE messages ADD COLUMN campaign_id INTEGER`,
   `ALTER TABLE messages ADD COLUMN recipient_id INTEGER`,
   `ALTER TABLE messages ADD COLUMN priority INTEGER NOT NULL DEFAULT 0`,     // 0 = karşılama (öncelikli), 1 = kampanya
+  `ALTER TABLE messages ADD COLUMN source TEXT NOT NULL DEFAULT ''`,         // '' | test | reply (hızlı yanıt) | auto (otomatik yanıt)
 ]) { try { db.exec(sql); } catch {} }
 db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_campaign ON messages(campaign_id)`);
 
@@ -111,6 +112,12 @@ const DEFAULT_SETTINGS = {
   campaign_daily_limit: '150',// kampanyada günlük en fazla mesaj
   campaign_hour_start: '10',  // kampanya gönderim saat aralığı
   campaign_hour_end: '20',
+  auto_reply: '0',                   // gelen ilk mesaja otomatik yanıt (varsayılan kapalı)
+  auto_reply_hour_start: '9',        // mesai saatleri: bu aralıkta "karşılama", dışında "mesai dışı" yanıtı
+  auto_reply_hour_end: '18',
+  auto_reply_template_id: '',        // mesai içi yanıt şablonu (kind = reply)
+  auto_reply_afterhours_template_id: '',
+  auto_reply_cooldown_hours: '24',   // aynı numaraya en fazla bu sıklıkta otomatik yanıt
   session_secret: crypto.randomBytes(32).toString('hex'),
   seed_version: '0',
 };
@@ -142,6 +149,7 @@ if (db.prepare('SELECT COUNT(*) AS c FROM templates').get().c === 0) {
     .run(HOTEL.welcomeTemplateName, JSON.stringify(HOTEL.welcomeSteps));
   db.prepare(`INSERT INTO templates(name, steps, is_default, kind) VALUES(?, ?, 0, 'campaign')`)
     .run(HOTEL.campaignTemplateName, JSON.stringify(HOTEL.campaignSteps));
+  seedReplyTemplates();
   setSetting('seed_version', SEED_KEY);
 } else if (getSetting('seed_version') !== SEED_KEY) {
   // Profil şablonları güncellendi: aynı adlı şablonları yeni içerikle değiştir, eksikse ekle
@@ -157,5 +165,27 @@ if (db.prepare('SELECT COUNT(*) AS c FROM templates').get().c === 0) {
       .run(HOTEL.campaignTemplateName, JSON.stringify(HOTEL.campaignSteps));
   }
   if (HOTEL.id === 'asmali' && getSetting('hotel_name') === 'Asmalı Konak') setSetting('hotel_name', HOTEL.name);
+  seedReplyTemplates();
   setSetting('seed_version', SEED_KEY);
+}
+
+/**
+ * Otel profilindeki hızlı yanıt / otomatik yanıt şablonlarını (kind = 'reply') ekler, varsa adına göre günceller.
+ * Otomatik yanıt şablon ayarları boşsa profildeki auto: 'welcome' / 'afterhours' şablonlarına bağlanır.
+ */
+function seedReplyTemplates() {
+  const list = HOTEL.replyTemplates || [];
+  if (!list.length) return;
+  const find = db.prepare(`SELECT id FROM templates WHERE name = ? AND kind = 'reply'`);
+  const ins = db.prepare(`INSERT INTO templates(name, steps, is_default, kind) VALUES(?, ?, 0, 'reply')`);
+  const upd = db.prepare(`UPDATE templates SET steps = ?, updated_at = datetime('now','localtime') WHERE id = ?`);
+  const ids = {};
+  for (const t of list) {
+    const steps = JSON.stringify([{ body: t.body, delay: 0 }]);
+    const row = find.get(t.name);
+    const id = row ? (upd.run(steps, row.id), row.id) : Number(ins.run(t.name, steps).lastInsertRowid);
+    if (t.auto) ids[t.auto] = id;
+  }
+  if (ids.welcome && !getSetting('auto_reply_template_id')) setSetting('auto_reply_template_id', ids.welcome);
+  if (ids.afterhours && !getSetting('auto_reply_afterhours_template_id')) setSetting('auto_reply_afterhours_template_id', ids.afterhours);
 }
