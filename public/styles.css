@@ -296,6 +296,9 @@ tbody tr:hover { background: var(--surface-2); }
 .bubble.delay { background: transparent; box-shadow: none; text-align: center; margin: 2px auto 10px; max-width: 100%; font-size: 11px; color: var(--text-2); padding: 0; }
 
 /* ───────── Template editor ───────── */
+.phone-row { display: flex; gap: 8px; }
+.phone-row .cc-select { width: 170px; flex: none; }
+.cc-select { max-width: 190px; }
 .tpl-list { display: grid; gap: 6px; }
 .tpl-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 12px; cursor: pointer; border: 1px solid transparent; transition: all .18s var(--ease); }
 .tpl-item:hover { background: var(--surface-2); }

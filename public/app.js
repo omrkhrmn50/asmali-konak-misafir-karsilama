@@ -3,7 +3,26 @@
 // ───────────────────────── Yardımcılar ─────────────────────────
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtPhone = (p) => (p && p.startsWith('90') && p.length === 12 ? `+90 ${p.slice(2, 5)} ${p.slice(5, 8)} ${p.slice(8, 10)} ${p.slice(10)}` : '+' + p);
+const fmtPhone = (p) => {
+  p = String(p || '').replace(/\D/g, ''); if (!p) return '';
+  if (p.startsWith('90') && p.length === 12) return `+90 ${p.slice(2, 5)} ${p.slice(5, 8)} ${p.slice(8, 10)} ${p.slice(10)}`;
+  for (const len of [3, 2, 1]) { const cc = p.slice(0, len); if ((state.countries || []).some((c) => c[0] === cc)) return `+${cc} ${p.slice(len).replace(/(\d{3})(?=\d)/g, '$1 ')}`; }
+  return '+' + p;
+};
+const flag = (iso) => String(iso || '').toUpperCase().replace(/./g, (ch) => String.fromCodePoint(0x1F1E6 + ch.charCodeAt(0) - 65));
+/** Ülke kodu seçimi; varsayılan otelin ülke kodu (Ayarlar). */
+function countrySelect(attrs, selected) {
+  const cur = String(selected || state.settings.country_code || '90');
+  return `<select class="input cc-select" ${attrs} title="Ülke kodu">${(state.countries || []).map(([cc, iso, name]) => `<option value="${cc}" ${cc === cur ? 'selected' : ''}>${flag(iso)} +${cc} ${esc(name)}</option>`).join('')}</select>`;
+}
+/** Önizleme için yerel normalleştirme (sunucudaki normalizePhone'un sade hali). */
+function normalizeLocal(raw, cc) {
+  const text = String(raw || '').trim(); let d = text.replace(/\D/g, ''); if (!d) return '';
+  if (text.startsWith('+')) return d; if (d.startsWith('00')) return d.slice(2);
+  cc = String(cc || state.settings.country_code || '90');
+  if (cc === '90') { if (d.length === 11 && d.startsWith('0')) d = d.slice(1); if (d.length === 10 && d.startsWith('5')) return '90' + d; if (d.length === 12 && d.startsWith('90')) return d; }
+  d = d.replace(/^0+/, ''); return d.startsWith(cc) && d.length >= 11 ? d : cc + d;
+}
 const fmtDate = (s) => { if (!s) return '—'; const [y, m, d] = s.split('-'); return d ? `${d}.${m}.${y}` : s; };
 const fmtDT = (s) => (s ? s.replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}).*$/, '$3.$2.$1 $4') : '—');
 const nowTime = () => new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
@@ -221,7 +240,9 @@ const pages = {
               </div>
               <input type="hidden" name="title" value="Bey">
             </div>
-            <div class="field span-2"><label>Telefon (WhatsApp) *</label><input class="input" name="phone" inputmode="tel" placeholder="0532 123 45 67" required></div>
+            <div class="field span-2"><label>Telefon (WhatsApp) *</label>
+              <div class="phone-row">${countrySelect('name="country_code"')}<input class="input" name="phone" inputmode="tel" placeholder="532 123 45 67" required></div>
+              <span class="small muted">Yabancı misafir için ülkeyi seçin ya da numarayı +49 151… biçiminde yazın.</span></div>
             <div class="field"><label>Oda No</label><input class="input" name="room" placeholder="204"></div>
             <div class="field"><label>Şablon</label>
               <select class="input" name="template_id">${tpls.map((t) => `<option value="${t.id}" ${t.id === def?.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
@@ -279,7 +300,7 @@ const pages = {
           <div class="actions" style="margin-top:16px;justify-content:space-between;flex-wrap:wrap">
             <button class="btn" data-act="reply-copy" data-id="${cur.id}">${I.copy} Metni kopyala</button>
             <div class="actions" style="flex:1;min-width:280px;justify-content:flex-end">
-              <input class="input" id="reply-phone" placeholder="0532 123 45 67" inputmode="tel" style="flex:1;max-width:220px">
+              ${countrySelect('id="reply-cc"')}<input class="input" id="reply-phone" placeholder="532 123 45 67" inputmode="tel" style="flex:1;max-width:200px">
               <button class="btn btn-wa" data-act="reply-send" data-id="${cur.id}">${I.send} WhatsApp'tan gönder</button>
             </div>
           </div>
@@ -306,7 +327,7 @@ const pages = {
         <div class="card"><div class="card-head"><h3>Önizleme</h3><span class="small muted">Örnek misafir</span></div><div id="tpl-preview"></div>
           <div style="margin-top:16px;display:grid;gap:8px">
             <label class="small muted">Test gönder (numara)</label>
-            <div class="actions"><input class="input" id="test-phone" placeholder="0532 123 45 67" style="flex:1"><button class="btn btn-sm" data-act="tpl-test">${I.send} Gönder</button></div>
+            <div class="actions">${countrySelect('id="test-cc" style="max-width:120px"')}<input class="input" id="test-phone" placeholder="532 123 45 67" style="flex:1"><button class="btn btn-sm" data-act="tpl-test">${I.send} Gönder</button></div>
           </div>
         </div>
       </div>`;
@@ -408,7 +429,7 @@ const pages = {
           <div class="card">
             <div class="card-head"><h2>Engel Listesi</h2><span class="small muted">${blocklist.length} numara</span></div>
             <p class="muted small" style="margin-bottom:10px">“İPTAL” yazan misafirler otomatik eklenir; bu numaralara kampanya mesajı gitmez.</p>
-            <div class="actions" style="margin-bottom:10px"><input class="input" id="block-phone" placeholder="Numara ekle" style="flex:1"><button class="btn btn-sm" data-act="block-add">Ekle</button></div>
+            <div class="actions" style="margin-bottom:10px">${countrySelect('id="block-cc" style="max-width:130px"')}<input class="input" id="block-phone" placeholder="Numara ekle" style="flex:1"><button class="btn btn-sm" data-act="block-add">Ekle</button></div>
             ${blocklist.length ? `<div class="table-wrap"><table><tbody>${blocklist.map((b) => `<tr><td class="mono">${esc(fmtPhone(b.phone))}</td><td class="small muted">${esc(b.reason)}</td><td class="small muted mono">${fmtDT(b.created_at)}</td><td><button class="btn btn-sm btn-ghost" data-act="block-del" data-id="${b.phone}">Kaldır</button></td></tr>`).join('')}</tbody></table></div>` : ''}
           </div>
           <div class="card">
@@ -477,8 +498,10 @@ function campaignNew() {
           <div class="field span-2"><label>Alıcı listesi * <span class="muted">(her satır: Ad Soyad, Telefon, isteğe bağlı Bey/Hanım)</span></label>
             <textarea class="input" id="camp-text" style="min-height:180px;font-family:ui-monospace,Menlo,monospace;font-size:13px" placeholder="Ömer Kahraman	0532 123 45 67	Bey
 Ayşe Yılmaz	0533 987 65 43	Hanım
-Mehmet Demir	+90 544 111 22 33"></textarea>
+Mehmet Demir	+49 151 234 56 78"></textarea>
             <div class="actions"><label class="btn btn-sm">📄 Dosyadan yükle (.csv / .txt)<input type="file" id="camp-file" accept=".csv,.txt,.tsv" class="hidden"></label><span class="small muted">Excel'de sütunları seçip kopyalayın, buraya yapıştırın; sistem telefonu kendisi bulur.</span></div></div>
+          <div class="field"><label>Ülke kodu yazılmamış numaralar için</label>${countrySelect('id="camp-cc"')}
+            <span class="small muted">+ ile yazılmış numaralar (+49 151…) kendi ülke koduyla alınır.</span></div>
           <div class="field"><label>Hitap belirtilmeyenler için</label>
             <div class="segment" id="camp-title"><button type="button" data-v="" class="active">Ad Soyad</button><button type="button" data-v="Bey">Bey</button><button type="button" data-v="Hanım">Hanım</button></div></div>
           <div class="field"><label>Alıcılar arası bekleme (sn)</label><input class="input" type="number" min="5" id="camp-gap" value="${esc(s.campaign_gap_sec || 45)}"></div>
@@ -596,6 +619,7 @@ async function navigate() {
   try {
     if (!state.templates.length || ['new', 'templates', 'replies', 'settings'].includes(state.route)) state.templates = await api('/templates');
     if (!state.settings.hotel_name) state.settings = await api('/settings');
+    if (!state.countries) state.countries = await api('/countries');
     main.innerHTML = `<div class="page">${await pages[state.route]()}</div>`;
     afterRender();
   } catch (e) {
@@ -610,7 +634,7 @@ function afterRender() {
       const g = guestFromForm();
       const t = state.templates.find((x) => x.id === Number(g.template_id)) || state.templates[0];
       $('#preview-tpl').textContent = t?.name || '';
-      $('#preview').innerHTML = phonePreview(t?.steps || [], { ...g, phone: g.phone.replace(/\D/g, '') });
+      $('#preview').innerHTML = phonePreview(t?.steps || [], { ...g, phone: normalizeLocal(g.phone, g.country_code) });
     };
     form.addEventListener('input', update);
     $('#title-seg').addEventListener('click', (e) => {
@@ -653,6 +677,7 @@ function afterRender() {
     seg('#camp-when', (v) => $('#camp-start').classList.toggle('hidden', v !== 'later'));
     $('#camp-tpl').addEventListener('change', updateCampPreview);
     $('#camp-text').addEventListener('input', () => { $('#camp-result').classList.add('hidden'); state.campRows = null; updateCampPreview(); });
+    $('#camp-cc')?.addEventListener('change', () => { $('#camp-result').classList.add('hidden'); state.campRows = null; });
     $('#camp-file').addEventListener('change', async (e) => {
       const f = e.target.files[0]; if (!f) return;
       $('#camp-text').value = await f.text(); $('#camp-text').dispatchEvent(new Event('input')); toast(`${f.name} yüklendi`);
@@ -734,7 +759,7 @@ document.addEventListener('click', async (e) => {
       case 'camp-open': state.campaignId = Number(id); navigate(); break;
       case 'camp-parse': {
         const text = $('#camp-text').value; if (!text.trim()) throw new Error('Alıcı listesi boş');
-        const { rows } = await api('/campaigns/parse', { method: 'POST', body: { text, default_title: $('#camp-title .active')?.dataset.v || '' } });
+        const { rows } = await api('/campaigns/parse', { method: 'POST', body: { text, default_title: $('#camp-title .active')?.dataset.v || '', country_code: $('#camp-cc')?.value } });
         if (!rows.length) throw new Error('Listede çözümlenebilir satır bulunamadı');
         campaignResult(rows); break;
       }
@@ -758,7 +783,7 @@ document.addEventListener('click', async (e) => {
         if (await confirmModal({ title: 'Kampanyayı sil', text: 'Kampanya ve alıcı listesi silinir, bekleyen mesajlar iptal edilir.', okText: 'Sil', danger: true }))
         { await api(`/campaigns/${id}`, { method: 'DELETE' }); state.campaignId = null; toast('Silindi'); navigate(); }
         break;
-      case 'block-add': { const v = $('#block-phone').value.trim(); if (!v) throw new Error('Numara girin'); await api('/blocklist', { method: 'POST', body: { phone: v } }); toast('Engel listesine eklendi', 'ok'); navigate(); break; }
+      case 'block-add': { const v = $('#block-phone').value.trim(); if (!v) throw new Error('Numara girin'); await api('/blocklist', { method: 'POST', body: { phone: v, country_code: $('#block-cc')?.value } }); toast('Engel listesine eklendi', 'ok'); navigate(); break; }
       case 'block-del': await api(`/blocklist/${id}`, { method: 'DELETE' }); toast('Kaldırıldı'); navigate(); break;
       case 'hist-filter': state.histFilter = el.dataset.v; navigate(); break;
       case 'tpl-select': state.tplId = Number(id); navigate(); break;
@@ -772,7 +797,7 @@ document.addEventListener('click', async (e) => {
       }
       case 'reply-send': {
         const phone = $('#reply-phone').value.trim(); if (!phone) throw new Error('Gönderilecek numarayı girin');
-        const r = await api(`/templates/${id}/send`, { method: 'POST', body: { phone } });
+        const r = await api(`/templates/${id}/send`, { method: 'POST', body: { phone, country_code: $('#reply-cc')?.value } });
         $('#reply-phone').value = ''; toast(`Yanıt kuyruğa alındı · ${fmtPhone(r.phone)}`, 'ok'); break;
       }
       case 'tpl-new': state.tplId = -1; state.tplDraft = { name: 'Yeni Şablon', kind: 'welcome', steps: [{ body: 'Hoş geldiniz {{ad}} {{hitap}} 🌿', delay: 0 }], is_default: false }; tplEditor(); break;
@@ -796,7 +821,7 @@ document.addEventListener('click', async (e) => {
       case 'tpl-test': {
         readTplDraft();
         const phone = $('#test-phone').value.trim(); if (!phone) throw new Error('Test için numara girin');
-        for (const s of state.tplDraft.steps) await api('/messages/test', { method: 'POST', body: { phone, body: renderLocal(s.body, SAMPLE_GUEST) } });
+        for (const s of state.tplDraft.steps) await api('/messages/test', { method: 'POST', body: { phone, country_code: $('#test-cc')?.value, body: renderLocal(s.body, SAMPLE_GUEST) } });
         toast('Test mesajları kuyruğa alındı', 'ok'); break;
       }
     }

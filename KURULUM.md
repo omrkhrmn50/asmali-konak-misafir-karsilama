@@ -108,6 +108,13 @@ Son 24 saat içinde mesaj gönderdiğimiz numaralara (karşılama yapılan misaf
 tekrar otomatik yanıt gitmez; "İPTAL" yazanlar yine engel listesine alınır.
 Açmadan önce şablonlardaki resepsiyon numarasının doğru olduğunu teyit edin.
 
+### Yabancı misafirler (ülke kodları)
+
+Telefon alanının yanında **ülke seçimi** vardır (varsayılan Türkiye). Yabancı misafir için ülkeyi seçip yerel numarayı
+yazın (örn. Almanya + `0151 2345678` → +49 151 2345678; baştaki 0 otomatik atılır) ya da ülke seçmeden numarayı
+`+49 151 2345678` / `0049 151…` biçiminde yazın. Aynı seçim toplu gönderimde ("ülke kodu yazılmamış numaralar için"),
+hızlı yanıt gönderiminde ve engel listesinde de vardır; listede `+` ile yazılmış numaralar kendi ülke koduyla alınır.
+
 ### Şablon değişkenleri
 
 `{{ad}}` `{{soyad}}` `{{adsoyad}}` `{{hitap}}` `{{hitapli}}` `{{oda}}` `{{otel}}` `{{giris}}` `{{cikis}}` `{{tarih}}`

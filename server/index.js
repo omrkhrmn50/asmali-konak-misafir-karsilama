@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { db, ROOT, HOTEL, getSetting, setSetting, getAllSettings } from './db.js';
 import * as wa from './whatsapp.js';
 import { enqueueGuest, enqueueDirect, enqueueReply, renderTemplate, startWorker, scheduleCampaign, refreshCampaignStatus } from './queue.js';
-import { normalizePhone, isValidPhone } from './phone.js';
+import { normalizePhone, isValidPhone, COUNTRIES } from './phone.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -197,8 +197,8 @@ app.post('/api/guests', (req, res) => {
     const b = req.body || {};
     const first_name = String(b.first_name || '').trim();
     if (!first_name) throw new Error('Misafir adı gerekli');
-    const phone = normalizePhone(b.phone);
-    if (phone.length < 10) throw new Error('Geçerli bir telefon numarası girin');
+    const phone = normalizePhone(b.phone, b.country_code);
+    if (!isValidPhone(phone)) throw new Error('Geçerli bir telefon numarası girin');
     const template = b.template_id
       ? db.prepare('SELECT * FROM templates WHERE id = ?').get(b.template_id)
       : db.prepare(`SELECT * FROM templates WHERE kind='welcome' ORDER BY is_default DESC, id LIMIT 1`).get();
@@ -248,8 +248,8 @@ app.get('/api/messages', (req, res) => {
 });
 app.post('/api/messages/test', (req, res) => {
   try {
-    const phone = normalizePhone(req.body.phone);
-    if (phone.length < 10) throw new Error('Geçerli bir telefon numarası girin');
+    const phone = normalizePhone(req.body.phone, req.body.country_code);
+    if (!isValidPhone(phone)) throw new Error('Geçerli bir telefon numarası girin');
     const body = String(req.body.body || '').trim();
     if (!body) throw new Error('Mesaj boş olamaz');
     enqueueDirect(phone, body, 'test');
@@ -262,7 +262,7 @@ app.post('/api/templates/:id/send', (req, res) => {
   try {
     const t = db.prepare('SELECT * FROM templates WHERE id = ?').get(req.params.id);
     if (!t) throw new Error('Şablon bulunamadı');
-    const phone = normalizePhone(req.body.phone);
+    const phone = normalizePhone(req.body.phone, req.body.country_code);
     if (!isValidPhone(phone)) throw new Error('Geçerli bir telefon numarası girin');
     if (db.prepare('SELECT 1 FROM blocklist WHERE phone = ?').get(phone)) throw new Error('Bu numara engel listesinde');
     const count = enqueueReply(phone, t, 'reply');
@@ -287,7 +287,7 @@ const normTitle = (t) => {
 const cap = (w) => (w ? w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1).toLocaleLowerCase('tr-TR') : '');
 
 /** Excel'den yapıştırılmış / CSV satırlarını {ad, soyad, hitap, telefon} yapısına çevirir. */
-function parseRecipients(text, defaultTitle = '') {
+function parseRecipients(text, defaultTitle = '', defaultCc = '') {
   const rows = [];
   const seen = new Set();
   const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -310,7 +310,7 @@ function parseRecipients(text, defaultTitle = '') {
       rows.push({ line, first_name: nameCells.join(' '), last_name: '', title: '', phone: '', valid: false, error: 'Telefon bulunamadı' });
       return;
     }
-    const phone = normalizePhone(phoneCell);
+    const phone = normalizePhone(phoneCell, defaultCc);
     let name = nameCells.join(' ').replace(/\s+/g, ' ').trim();
     // "Kahraman, Ömer" biçimi
     if (/,/.test(name)) name = name.split(',').reverse().map((x) => x.trim()).join(' ');
@@ -329,7 +329,7 @@ function parseRecipients(text, defaultTitle = '') {
 }
 
 app.post('/api/campaigns/parse', (req, res) => {
-  res.json({ rows: parseRecipients(req.body.text, normTitle(req.body.default_title)) });
+  res.json({ rows: parseRecipients(req.body.text, normTitle(req.body.default_title), req.body.country_code) });
 });
 
 const campaignSummary = `
@@ -356,7 +356,7 @@ app.post('/api/campaigns', (req, res) => {
     if (!template) throw new Error('Şablon seçin');
     const recipients = (Array.isArray(b.recipients) ? b.recipients : [])
       .map((r) => ({ first_name: String(r.first_name || '').trim(), last_name: String(r.last_name || '').trim(),
-                     title: normTitle(r.title), phone: normalizePhone(r.phone) }))
+                     title: normTitle(r.title), phone: normalizePhone('+' + String(r.phone || '').replace(/\D/g, '')) }))
       .filter((r) => r.first_name && isValidPhone(r.phone) && !db.prepare('SELECT 1 FROM blocklist WHERE phone = ?').get(r.phone));
     if (!recipients.length) throw new Error('Geçerli alıcı yok');
     const uniq = []; const seen = new Set();
@@ -434,7 +434,7 @@ app.delete('/api/campaigns/:id', (req, res) => {
 // ---------- Engel listesi ----------
 app.get('/api/blocklist', (_req, res) => res.json(db.prepare('SELECT * FROM blocklist ORDER BY created_at DESC').all()));
 app.post('/api/blocklist', (req, res) => {
-  const phone = normalizePhone(req.body.phone);
+  const phone = normalizePhone(req.body.phone, req.body.country_code);
   if (!isValidPhone(phone)) return res.status(400).json({ error: 'Geçersiz numara' });
   db.prepare(`INSERT OR IGNORE INTO blocklist(phone, reason) VALUES(?, 'Elle eklendi')`).run(phone);
   res.json({ ok: true });
@@ -448,6 +448,7 @@ app.delete('/api/blocklist/:phone', (req, res) => {
 const PUBLIC_SETTINGS = ['hotel_name', 'country_code', 'step_delay_sec', 'guest_gap_sec', 'typing_simulation',
   'campaign_gap_sec', 'campaign_daily_limit', 'campaign_hour_start', 'campaign_hour_end',
   'auto_reply', 'auto_reply_hour_start', 'auto_reply_hour_end', 'auto_reply_template_id', 'auto_reply_afterhours_template_id', 'auto_reply_cooldown_hours'];
+app.get('/api/countries', (_req, res) => res.json(COUNTRIES));
 app.get('/api/settings', (_req, res) => {
   const all = getAllSettings();
   res.json(Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, all[k]])));

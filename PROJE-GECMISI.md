@@ -85,6 +85,9 @@ WhatsApp numarasından gider. Kaynak kod özel bir GitHub deposunda; sunucu 10 d
 - Gönderim geçmişinde kaynak etiketi (Hızlı yanıt / Otomatik yanıt / Test).
 - Hata düzeltmesi: "İPTAL" (Türkçe büyük İ) yanıtı önceden tanınmıyordu, artık engel listesine alınıyor.
 
+- **Yabancı misafir desteği:** telefon alanında ülke seçimi (60+ ülke), `+49…` / `0049…` biçimleri, toplu gönderim ve
+  engel listesinde varsayılan ülke kodu seçimi; geçmişte numaralar ülke koduyla biçimlenir.
+
 ## 5. Sunucuda işletim
 
 - Sistem Windows açılışında arka planda başlar (`servis-kur.bat` ile kurulu).
