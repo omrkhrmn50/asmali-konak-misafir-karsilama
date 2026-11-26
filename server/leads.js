@@ -6,6 +6,7 @@ import { db, getSetting } from './db.js';
 import * as wa from './whatsapp.js';
 import { normalizePhone, isValidPhone } from './phone.js';
 import { getConversation, upsertConversation, sendFromPanel } from './inbox.js';
+import { quote } from './rooms.js';
 
 export const STAGES = ['new', 'offered', 'awaiting_payment', 'confirmed', 'lost'];
 const STAGE_LABEL = { new: 'Yeni talep', offered: 'Teklif verildi', awaiting_payment: 'Ödeme bekleniyor', confirmed: 'Onaylandı', lost: 'Kaybedildi' };
@@ -165,6 +166,10 @@ export function registerRoutes(app) {
       if (cols.length) db.prepare(`UPDATE leads SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...cols.map((k) => f[k]), lead.id);
       let fresh = getLead(lead.id);
       const nightly = b.nightly != null && b.nightly !== '' ? Number(String(b.nightly).replace(',', '.')) : null;
+      if (nightly == null && fresh.offer_amount == null && fresh.room_type_id) {
+        const q = quote(fresh.room_type_id, fresh.checkin, fresh.checkout, fresh.rooms || 1);
+        if (q) { db.prepare(`UPDATE leads SET offer_amount = ?, currency = COALESCE(?, currency) WHERE id = ?`).run(q.total, q.currency, fresh.id); fresh = getLead(fresh.id); }
+      }
       if (nightly != null && fresh.offer_amount == null && nights(fresh.checkin, fresh.checkout)) {
         db.prepare(`UPDATE leads SET offer_amount = ? WHERE id = ?`).run(nightly * nights(fresh.checkin, fresh.checkout) * (fresh.rooms || 1), fresh.id);
         fresh = getLead(fresh.id);

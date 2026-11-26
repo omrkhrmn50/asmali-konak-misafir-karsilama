@@ -3,6 +3,7 @@ import { $, esc, fmtPhone, flag, countrySelect, normalizeLocal, fmtDate, fmtDT, 
          renderLocal, bubbles, phonePreview, badge, hooks, registry, registerModule, NAV_GROUPS } from './core.js';
 import './modules/inbox.js';
 import './modules/leads.js';
+import './modules/rooms.js';
 
 // ───────────────────────── WhatsApp durumu ─────────────────────────
 const WA_LABEL = {

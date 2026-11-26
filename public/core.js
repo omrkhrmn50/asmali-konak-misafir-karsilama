@@ -28,7 +28,7 @@ export function normalizeLocal(raw, cc) {
 export const fmtDate = (s) => { if (!s) return '—'; const [y, m, d] = s.split('-'); return d ? `${d}.${m}.${y}` : s; };
 export const fmtDT = (s) => (s ? s.replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}).*$/, '$3.$2.$1 $4') : '—');
 export const nowTime = () => new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 export async function api(path, opts = {}) {
   const res = await fetch('/api' + path, {

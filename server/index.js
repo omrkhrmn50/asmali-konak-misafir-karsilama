@@ -10,6 +10,7 @@ import { enqueueGuest, enqueueDirect, enqueueReply, renderTemplate, startWorker,
 import { normalizePhone, isValidPhone, COUNTRIES } from './phone.js';
 import * as inbox from './inbox.js';
 import * as leads from './leads.js';
+import * as rooms from './rooms.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -73,6 +74,8 @@ app.get('/api/health', (_req, res) => {
 app.use('/api', auth);
 inbox.registerRoutes(app);
 leads.registerRoutes(app);
+rooms.registerRoutes(app);
+rooms.seedRoomTypes();
 
 // ---------- Yardımcılar ----------
 const stats = () => ({

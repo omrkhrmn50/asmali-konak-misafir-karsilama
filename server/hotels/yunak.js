@@ -15,6 +15,11 @@ export default {
   get campaignSteps() { return campaignSteps; },
   /** Rezervasyon & Satış Ofisi hızlı yanıtları ve otomatik yanıtlar */
   get replyTemplates() { return replyTemplates; },
+  /** Oda tipleri (ilk kurulumda eklenir; adet ve fiyatlar panelden düzenlenir) */
+  roomTypes: [
+    { name: 'Classic Room', count: 1, capacity: 2 }, { name: 'Deluxe Room', count: 1, capacity: 2 }, { name: 'Junior Suite', count: 1, capacity: 3 },
+    { name: 'King Suite', count: 1, capacity: 3 }, { name: 'Terrace Suite', count: 1, capacity: 3 }, { name: 'Interior Pool Suite', count: 1, capacity: 2 },
+  ],
 };
 
 export const welcomeSteps = [
