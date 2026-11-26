@@ -165,6 +165,60 @@ db.exec(`
     updated_at      TEXT NOT NULL DEFAULT (datetime('now','localtime'))
   );
   CREATE INDEX IF NOT EXISTS idx_leads_stage ON leads(stage, updated_at);
+  CREATE TABLE IF NOT EXISTS users (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    username   TEXT NOT NULL UNIQUE,
+    name       TEXT NOT NULL DEFAULT '',
+    role       TEXT NOT NULL DEFAULT 'sales',       -- admin | sales | reception
+    pass_hash  TEXT NOT NULL DEFAULT '',
+    active     INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE TABLE IF NOT EXISTS room_types (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    count       INTEGER NOT NULL DEFAULT 1,
+    capacity    INTEGER NOT NULL DEFAULT 2,
+    base_price  REAL,
+    currency    TEXT NOT NULL DEFAULT 'EUR',
+    description TEXT NOT NULL DEFAULT '',
+    sort        INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE TABLE IF NOT EXISTS rates (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_type_id INTEGER NOT NULL REFERENCES room_types(id) ON DELETE CASCADE,
+    start_date   TEXT NOT NULL,
+    end_date     TEXT NOT NULL,
+    price        REAL NOT NULL,
+    note         TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS reservations (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_id       INTEGER,
+    conversation_id INTEGER,
+    name          TEXT NOT NULL,
+    phone         TEXT NOT NULL DEFAULT '',
+    email         TEXT NOT NULL DEFAULT '',
+    room_type_id  INTEGER,
+    room_type     TEXT NOT NULL DEFAULT '',
+    rooms         INTEGER NOT NULL DEFAULT 1,
+    adults        INTEGER NOT NULL DEFAULT 2,
+    children      INTEGER NOT NULL DEFAULT 0,
+    checkin       TEXT NOT NULL,
+    checkout      TEXT NOT NULL,
+    total         REAL,
+    currency      TEXT NOT NULL DEFAULT 'EUR',
+    paid          REAL NOT NULL DEFAULT 0,
+    status        TEXT NOT NULL DEFAULT 'confirmed', -- option | confirmed | checked_in | checked_out | cancelled
+    source        TEXT NOT NULL DEFAULT 'whatsapp',
+    pms_ref       TEXT NOT NULL DEFAULT '',
+    note          TEXT NOT NULL DEFAULT '',
+    created_by    INTEGER,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at    TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_res_dates ON reservations(checkin, checkout, status);
   CREATE TABLE IF NOT EXISTS lead_events (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     lead_id    INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
@@ -193,6 +247,8 @@ const DEFAULT_SETTINGS = {
   auto_reply_template_id: '',        // mesai içi yanıt şablonu (kind = reply)
   auto_reply_afterhours_template_id: '',
   auto_reply_cooldown_hours: '24',   // aynı numaraya en fazla bu sıklıkta otomatik yanıt
+  default_currency: 'EUR',           // teklif / rezervasyon para birimi
+  inbox_sync_on_start: '1',          // bağlanınca son sohbetleri gelen kutusuna al
   session_secret: crypto.randomBytes(32).toString('hex'),
   seed_version: '0',
 };

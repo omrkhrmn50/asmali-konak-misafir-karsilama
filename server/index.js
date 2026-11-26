@@ -9,6 +9,7 @@ import * as wa from './whatsapp.js';
 import { enqueueGuest, enqueueDirect, enqueueReply, renderTemplate, startWorker, scheduleCampaign, refreshCampaignStatus } from './queue.js';
 import { normalizePhone, isValidPhone, COUNTRIES } from './phone.js';
 import * as inbox from './inbox.js';
+import * as leads from './leads.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -71,6 +72,7 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api', auth);
 inbox.registerRoutes(app);
+leads.registerRoutes(app);
 
 // ---------- Yardımcılar ----------
 const stats = () => ({

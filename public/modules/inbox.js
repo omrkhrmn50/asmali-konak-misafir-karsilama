@@ -170,7 +170,8 @@ registerModule({
     if (route !== 'inbox') return;
     let t;
     $('#ib-q').addEventListener('input', (e) => { S.q = e.target.value; clearTimeout(t); t = setTimeout(refreshList, 250); });
-    if (S.cur) openConv(S.cur).catch(() => { S.cur = null; S.conv = null; });
+    const want = Number(state.query?.c) || S.cur;
+    if (want) openConv(want).catch(() => { S.cur = null; S.conv = null; });
     else bindThread();
   },
   actions: {
