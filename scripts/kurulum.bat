@@ -1,6 +1,7 @@
 @echo off
+setlocal EnableDelayedExpansion
 chcp 65001 >nul
-title Asmali Konak - Kurulum
+title Misafir Karsilama - Kurulum
 cd /d "%~dp0\.."
 echo.
 echo  ============================================
@@ -14,6 +15,16 @@ if errorlevel 1 (
   pause & exit /b 1
 )
 for /f "tokens=*" %%v in ('node -v') do echo  Node.js surumu: %%v
+echo.
+if not exist data mkdir data
+if not exist "data\otel.txt" (
+  echo  Bu sunucu hangi otel icin kuruluyor?
+  echo    1^) Asmali Konak Cave Suites
+  echo    2^) Yunak Evleri Cappadocia
+  set /p OTEL=  Secim [1/2]: 
+  if "!OTEL!"=="2" (echo yunak> "data\otel.txt") else (echo asmali> "data\otel.txt")
+)
+for /f "usebackq delims=" %%o in ("data\otel.txt") do echo  Otel profili: %%o
 echo.
 echo  Bagimliliklar yukleniyor (birkac dakika surebilir)...
 rem Chrome indirmesi atlanir; sistem kurulu Chrome/Edge'i kullanir (istenirse chrome-kur.bat).

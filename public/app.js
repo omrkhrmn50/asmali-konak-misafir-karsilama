@@ -760,5 +760,6 @@ window.addEventListener('hashchange', navigate);
   const me = await api('/me');
   $('#login-title').textContent = me.hotel_name;
   document.title = `${me.hotel_name} · Misafir Karşılama`;
+  if (me.emoji) { $('.login-logo').textContent = me.emoji; $('.brand-mark').textContent = me.emoji; }
   me.authenticated ? showApp() : showLogin();
 })();

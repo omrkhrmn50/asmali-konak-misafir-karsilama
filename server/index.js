@@ -1,7 +1,7 @@
 import express from 'express';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { db, ROOT, getSetting, setSetting, getAllSettings } from './db.js';
+import { db, ROOT, HOTEL, getSetting, setSetting, getAllSettings } from './db.js';
 import * as wa from './whatsapp.js';
 import { enqueueGuest, enqueueDirect, renderTemplate, startWorker, scheduleCampaign, refreshCampaignStatus } from './queue.js';
 import { normalizePhone, isValidPhone } from './phone.js';
@@ -54,7 +54,7 @@ app.post('/api/logout', (_req, res) => {
   res.json({ ok: true });
 });
 app.get('/api/me', (req, res) => {
-  res.json({ authenticated: verifyToken(parseCookies(req)[COOKIE]), hotel_name: getSetting('hotel_name') });
+  res.json({ authenticated: verifyToken(parseCookies(req)[COOKIE]), hotel_name: getSetting('hotel_name'), hotel_id: HOTEL.id, emoji: HOTEL.emoji });
 });
 
 app.use('/api', auth);
@@ -437,7 +437,7 @@ app.use(express.static(path.join(ROOT, 'public'), { extensions: ['html'] }));
 app.get('*', (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
 
 const server = app.listen(PORT, () => {
-  console.log(`\n  ${getSetting('hotel_name')} · Misafir Karşılama`);
+  console.log(`\n  ${HOTEL.emoji} ${getSetting('hotel_name')} · Misafir Karşılama`);
   console.log(`  Panel:  http://localhost:${PORT}\n`);
   wa.start();
   startWorker();

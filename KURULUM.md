@@ -4,6 +4,18 @@ Resepsiyonun kullandığı, otele gelen misafirlere **WhatsApp üzerinden otomat
 eski misafirlere **toplu davet/kampanya mesajı** atabilen panel. Mesajlar, sunucuya bağlanan otelin kendi
 WhatsApp numarasından (WhatsApp Web oturumu) gider.
 
+## Otel profilleri (Asmalı Konak / Yunak Evleri)
+
+Aynı kod iki otel için kullanılır. Her sunucu kendi profilini `data\otel.txt` dosyasından okur
+(tek satır: `asmali` veya `yunak`). `kurulum.bat` ilk çalıştığında sorar ve bu dosyayı yazar.
+Profil; otel adını, panel simgesini, varsayılan karşılama ve kampanya şablonlarını belirler.
+Şablon metinleri `server/hotels/asmali.js` ve `server/hotels/yunak.js` dosyalarındadır; profilin `seedVersion`
+sayısı artırılınca sunucudaki şablon bir sonraki açılışta güncellenir. Panelden yapılan düzenlemeler bu
+güncellemede üzerine yazılır, kalıcı değişiklikler profil dosyasında yapılmalıdır.
+
+Profili elle değiştirmek: `data\otel.txt` içeriğini düzenleyip sistemi yeniden başlatın (mevcut şablon adları
+eşleşmiyorsa yeni profilin şablonları eklenir, eskiler silinmez).
+
 ## Nasıl çalışır?
 
 1. Resepsiyon panele girer, misafirin **adını, hitabını (Bey/Hanım), telefonunu ve oda numarasını** yazar.
@@ -105,7 +117,9 @@ Depo özel olduğu için sunucuya salt okunur bir anahtar gerekir:
 
 1. **Git for Windows** kurun → https://git-scm.com/download/win (varsayılan ayarlar).
 2. Eski kurulum çalışıyorsa durdurun: eski klasördeki `scripts\durdur.bat`.
-3. PowerShell'i **yönetici olarak** açıp aşağıdakini yapıştırın. Anahtarı sorar, projeyi `C:\AsmaliKonak` içine indirir:
+3. PowerShell'i **yönetici olarak** açıp aşağıdaki satırları **tek tek** yapıştırın. Anahtarı sorar, projeyi `C:\AsmaliKonak`
+   içine indirir (Yunak Evleri sunucusunda klasör adını `C:\YunakEvleri` yapabilirsiniz, scriptler klasör adından bağımsızdır).
+   Eski PowerShell çok satırlı yapıştırmayı ters sıraya sokabilir, bu yüzden satır satır girin:
 
 ```powershell
 $t = Read-Host "GitHub anahtari (github_pat_...)"
@@ -116,14 +130,26 @@ Set-Content -Path C:\AsmaliKonak\data\github-token.txt -Value $t -NoNewline
 
 4. Eski kurulumun `data` klasörünü (veritabanı + WhatsApp oturumu) yeni klasöre taşıyın:
    eski `...\data\konak.db` ve `...\data\session` → `C:\AsmaliKonak\data\` (token dosyasını silmeyin).
-5. `C:\AsmaliKonak\scripts\kurulum.bat` → paketler kurulur.
+5. `C:\AsmaliKonak\scripts\kurulum.bat` → otel profilini sorar (1 Asmalı Konak / 2 Yunak Evleri), paketler kurulur.
 6. `scripts\servis-kur.bat` (yönetici) → Windows açılışında otomatik başlar.
 7. `scripts\otomatik-guncelle-kur.bat` (yönetici) → 10 dakikada bir GitHub kontrolü.
 8. `scripts\sunucu-ag-izni.bat` (yönetici) → resepsiyon erişimi. Resepsiyon kısayolu değişmez.
 
 Eski klasörü birkaç gün saklayıp sonra silebilirsiniz.
 
-### Nasıl çalışır?
+### Otel profilleri (Asmalı Konak / Yunak Evleri)
+
+Aynı kod iki otel için kullanılır. Her sunucu kendi profilini `data\otel.txt` dosyasından okur
+(tek satır: `asmali` veya `yunak`). `kurulum.bat` ilk çalıştığında sorar ve bu dosyayı yazar.
+Profil; otel adını, panel simgesini, varsayılan karşılama ve kampanya şablonlarını belirler.
+Şablon metinleri `server/hotels/asmali.js` ve `server/hotels/yunak.js` dosyalarındadır; profilin `seedVersion`
+sayısı artırılınca sunucudaki şablon bir sonraki açılışta güncellenir. Panelden yapılan düzenlemeler bu
+güncellemede üzerine yazılır, kalıcı değişiklikler profil dosyasında yapılmalıdır.
+
+Profili elle değiştirmek: `data\otel.txt` içeriğini düzenleyip sistemi yeniden başlatın (mevcut şablon adları
+eşleşmiyorsa yeni profilin şablonları eklenir, eskiler silinmez).
+
+## Nasıl çalışır?
 
 - `scripts\guncelle.bat`: GitHub'daki son sürümü kontrol eder, fark varsa indirir, paket listesi değiştiyse `npm install`
   çalıştırır ve sunucuyu yeniden başlatır (arka plan görevi 5 saniye içinde yeni sürümle açar). Elle de çalıştırılabilir.

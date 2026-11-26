@@ -2,10 +2,14 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { loadHotel } from './hotels/index.js';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
 export const DATA_DIR = path.join(ROOT, 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
+
+export const HOTEL = loadHotel(DATA_DIR);
+console.log(`[otel] Profil: ${HOTEL.name} (${HOTEL.id})`);
 
 export const db = new DatabaseSync(path.join(DATA_DIR, 'konak.db'));
 
@@ -97,7 +101,7 @@ db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_campaign ON messages(campaign_i
 
 // ---------- Settings ----------
 const DEFAULT_SETTINGS = {
-  hotel_name: 'Asmalı Konak Cave Suites',
+  hotel_name: HOTEL.name,
   admin_password: '1234',
   country_code: '90',
   step_delay_sec: '4',        // adımlar arası bekleme
@@ -128,104 +132,30 @@ for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
   if (!db.prepare('SELECT 1 FROM settings WHERE key = ?').get(k)) setSetting(k, v);
 }
 
-// ---------- Default templates ----------
-export const DEFAULT_TEMPLATE_STEPS = [
-  { body: 'Hoş geldiniz {{ad}} {{hitap}} 🌿', delay: 0 },
-  {
-    body:
-`Otelimizi tercih ettiğiniz için çok teşekkür ederiz!
-{{otel}}'te bizimle geçireceğiniz zamandan keyif alacağınızı umuyoruz.
-
-Konaklamanız süresince lütfen kendinizi evinizde gibi hissedin ve her türlü sorununuz için *“0”*ı arayın.
-
-🏡 Odanız: *{{oda}}*
-
-*Aşağıda bazı yararlı bilgiler bulabilirsiniz:*
-☕ Kahvaltı saatleri 07:30 – 10:30 arasındadır.
-🏊 Havuz kullanım saatlerimiz 08:00 – 22:00 arasındadır. Havuz bölümündeki değişim odalarımızda havlu, bornoz, terlik vs. bulunmaktadır. Odadan herhangi bir eşya getirmenize gerek yoktur. Bu sebeple otel içerisinde terlik ve bornoz ile gezmemenizi sizlerden rica etmekteyiz.
-🛏️ “Rahatsız etmeyin” levhasını kapıya asmadığınız takdirde housekeeping ekibimiz her gün odanızın bakımını 08:00 – 15:30 arasında yapacaktır. Havlularınızı değiştirmek istediğinizde yere bırakabilir, istemez iseniz asabilirsiniz.
-🫖 Odanızda Çay & Kahve set-up'ı ücretsizdir.
-🛎️ Oda servisi içecek siparişinizi vermek için *100*'ü arayarak restoranımıza ulaşabilirsiniz.
-📶 WIFI: *ASMALI KONAK*
-🔑 WIFI Şifresi: *asmali5050*
-
-Kapadokya'da yapabileceğiniz birçok aktivite olduğunu lütfen unutmayın. Aşağıdakiler hakkında daha ayrıntılı bilgi almak için lütfen bizimle iletişime geçmekten çekinmeyin:
-🏍️ Ekip bisikleti (ATV)
-🐎 Gün batımında / doğumunda ata veya deveye binme
-🎈 Muhteşem Kapadokya manzarası üzerinde Balon Turu
-🗺️ Bölge veya Ihlara Vadisi turları
-🌀 Dervişler Gösterisi
-🎶 Türk Gecesi
-💆 Spa Masajı
-🚙 Jeep Safari
-
-Asmalı Konak Cave'in tadını çıkarın! ✨`,
-    delay: 5,
-  },
-  {
-    body:
-`Bizi takip etmeyi ve deneyiminizi paylaşmayı unutmayın 🙏
-
-📸 Instagram'da takip edin:
-https://www.instagram.com/asmalikonakcavesuites/
-
-⭐ Google'da yorum bırakın:
-https://www.google.com.tr/travel/hotels/entity/CgsIr-mrhtHmuIycARAB?utm_campaign=sharing&utm_medium=link&utm_source=htls
-
-Keyifli bir konaklama dileriz. 🌿`,
-    delay: 6,
-  },
-];
-
-export const NEWYEAR_TEMPLATE_STEPS = [
-  {
-    body:
-`Sayın {{hitapli}}, 🎄
-
-*ASMALI KONAK CAVE SUITES'DE*
-*YIL SONUNA ÖZEL %10 İNDİRİM FIRSATI!*
-
-Kapadokya'nın büyülü atmosferinde, tarihin ve romantizmin buluştuğu Asmalı Konak Cave Suites'te unutulmaz bir konaklama deneyimi sizi bekliyor!
-
-Yıl bitmeden kendinize ve sevdiklerinize özel bir kaçamak yapın, masalsı anılar biriktirin.
-
-🎁 *Tüm konaklamalarda %10 indirim fırsatı!*
-
-Tarihi taş mimarisi, eşsiz atmosferi, jakuzili ve özel havuzlu oda seçenekleriyle Asmalı Konak'ta ayrıcalıklı bir tatil deneyimi yaşayın.
-
-⭐ Tarihi taş mimaride eşsiz konaklama
-⭐ Romantik oda seçenekleri
-⭐ Jakuzili ve özel havuzlu oda ayrıcalığı
-⭐ Kapadokya'nın büyüleyici atmosferi
-
-Kampanyamız yıl sonuna özel ve sınırlı süreyle geçerlidir.
-Rezervasyon ve detaylı bilgi için bu mesaja yanıt vermeniz ya da bizi aramanız yeterli.
-
-*Asmalı Konak Cave Suites*
-_Bir konaklamadan çok daha fazlası…_
-
-_Bu tür bilgilendirmeleri almak istemiyorsanız İPTAL yazmanız yeterlidir._`,
-    delay: 0,
-  },
-];
-const SEED_VERSION = '6';
+// ---------- Varsayılan şablonlar (otel profilinden) ----------
+export const DEFAULT_TEMPLATE_STEPS = HOTEL.welcomeSteps;
+export const NEWYEAR_TEMPLATE_STEPS = HOTEL.campaignSteps;
+const SEED_KEY = `${HOTEL.id}:${HOTEL.seedVersion}`;
 
 if (db.prepare('SELECT COUNT(*) AS c FROM templates').get().c === 0) {
   db.prepare(`INSERT INTO templates(name, steps, is_default, kind) VALUES(?, ?, 1, 'welcome')`)
-    .run('Standart Karşılama', JSON.stringify(DEFAULT_TEMPLATE_STEPS));
+    .run(HOTEL.welcomeTemplateName, JSON.stringify(HOTEL.welcomeSteps));
   db.prepare(`INSERT INTO templates(name, steps, is_default, kind) VALUES(?, ?, 0, 'campaign')`)
-    .run('Yılbaşı Daveti', JSON.stringify(NEWYEAR_TEMPLATE_STEPS));
-  setSetting('seed_version', SEED_VERSION);
-} else if (getSetting('seed_version') !== SEED_VERSION) {
-  // Eski kurulumlar: "Standart Karşılama" şablonunu ve otel adını güncelle, yılbaşı şablonunu ekle
-  db.prepare(`UPDATE templates SET steps = ?, updated_at = datetime('now','localtime') WHERE name = 'Standart Karşılama'`)
-    .run(JSON.stringify(DEFAULT_TEMPLATE_STEPS));
-  if (getSetting('hotel_name') === 'Asmalı Konak') setSetting('hotel_name', 'Asmalı Konak Cave Suites');
-  db.prepare(`UPDATE templates SET steps = ?, updated_at = datetime('now','localtime') WHERE name = 'Yılbaşı Daveti'`)
-    .run(JSON.stringify(NEWYEAR_TEMPLATE_STEPS));
-  if (!db.prepare(`SELECT 1 FROM templates WHERE kind = 'campaign'`).get()) {
-    db.prepare(`INSERT INTO templates(name, steps, is_default, kind) VALUES(?, ?, 0, 'campaign')`)
-      .run('Yılbaşı Daveti', JSON.stringify(NEWYEAR_TEMPLATE_STEPS));
+    .run(HOTEL.campaignTemplateName, JSON.stringify(HOTEL.campaignSteps));
+  setSetting('seed_version', SEED_KEY);
+} else if (getSetting('seed_version') !== SEED_KEY) {
+  // Profil şablonları güncellendi: aynı adlı şablonları yeni içerikle değiştir, eksikse ekle
+  const upd = db.prepare(`UPDATE templates SET steps = ?, updated_at = datetime('now','localtime') WHERE name = ?`);
+  if (upd.run(JSON.stringify(HOTEL.welcomeSteps), HOTEL.welcomeTemplateName).changes === 0 &&
+      !db.prepare(`SELECT 1 FROM templates WHERE kind = 'welcome'`).get()) {
+    db.prepare(`INSERT INTO templates(name, steps, is_default, kind) VALUES(?, ?, 1, 'welcome')`)
+      .run(HOTEL.welcomeTemplateName, JSON.stringify(HOTEL.welcomeSteps));
   }
-  setSetting('seed_version', SEED_VERSION);
+  if (upd.run(JSON.stringify(HOTEL.campaignSteps), HOTEL.campaignTemplateName).changes === 0 &&
+      !db.prepare(`SELECT 1 FROM templates WHERE kind = 'campaign'`).get()) {
+    db.prepare(`INSERT INTO templates(name, steps, is_default, kind) VALUES(?, ?, 0, 'campaign')`)
+      .run(HOTEL.campaignTemplateName, JSON.stringify(HOTEL.campaignSteps));
+  }
+  if (HOTEL.id === 'asmali' && getSetting('hotel_name') === 'Asmalı Konak') setSetting('hotel_name', HOTEL.name);
+  setSetting('seed_version', SEED_KEY);
 }
