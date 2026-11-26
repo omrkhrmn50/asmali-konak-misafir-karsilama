@@ -13,6 +13,7 @@ import * as leads from './leads.js';
 import * as rooms from './rooms.js';
 import * as users from './users.js';
 import * as reports from './reports.js';
+import * as elektraweb from './elektraweb.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -84,6 +85,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api', auth);
 users.registerRoutes(app);
 reports.registerRoutes(app);
+elektraweb.registerRoutes(app);
 inbox.registerRoutes(app);
 leads.registerRoutes(app);
 rooms.registerRoutes(app);
@@ -474,16 +476,19 @@ app.delete('/api/blocklist/:phone', (req, res) => {
 const PUBLIC_SETTINGS = ['hotel_name', 'country_code', 'step_delay_sec', 'guest_gap_sec', 'typing_simulation',
   'campaign_gap_sec', 'campaign_daily_limit', 'campaign_hour_start', 'campaign_hour_end',
   'auto_reply', 'auto_reply_hour_start', 'auto_reply_hour_end', 'auto_reply_template_id', 'auto_reply_afterhours_template_id', 'auto_reply_cooldown_hours',
-  'default_currency', 'inbox_sync_on_start'];
+  'default_currency', 'inbox_sync_on_start', 'ew_enabled', 'ew_hotel_id', 'ew_usercode', 'ew_password', 'ew_apikey', 'ew_currency', 'ew_auto_sync', 'ew_last_sync', 'ew_last_error'];
+const SECRET_SETTINGS = ['ew_password', 'ew_apikey'];
 app.get('/api/countries', (_req, res) => res.json(COUNTRIES));
 app.get('/api/settings', (_req, res) => {
   const all = getAllSettings();
-  res.json(Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, all[k]])));
+  const out = Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, all[k]]));
+  for (const k of SECRET_SETTINGS) out[k] = all[k] ? '••••••' : '';   // gizli değerler panele gitmez
+  res.json(out);
 });
 app.put('/api/settings', (req, res) => {
   try {
     const b = req.body || {};
-    for (const k of PUBLIC_SETTINGS) if (k in b) setSetting(k, String(b[k]).trim());
+    for (const k of PUBLIC_SETTINGS) if (k in b && !(SECRET_SETTINGS.includes(k) && (String(b[k]).trim() === '' || /^•+$/.test(String(b[k]).trim())))) setSetting(k, String(b[k]).trim());
     if (b.new_password) {
       if (String(b.new_password).length < 4) throw new Error('Şifre en az 4 karakter olmalı');
       if (String(b.current_password || '') !== getSetting('admin_password')) throw new Error('Mevcut şifre hatalı');
@@ -504,6 +509,7 @@ const server = app.listen(PORT, () => {
   wa.start();
   startWorker();
   inbox.startInbox();
+  elektraweb.startAutoSync();
 });
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

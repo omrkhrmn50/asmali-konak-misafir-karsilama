@@ -154,6 +154,17 @@ Panel, resepsiyon karşılamasının yanında satış ofisinin WhatsApp üzerind
 - Rezervasyonlar: yaklaşan / oteldekiler / geçmiş / iptal; kapasite aşılırsa uyarır (isterseniz yine de kaydedersiniz).
 - PMS otelde kalır: bu panel satış/iletişim tarafını yönetir; onaylananlar PMS'e elle işlenir, PMS numarası panele yazılır.
 
+### Elektraweb PMS entegrasyonu
+Ayarlar → **Elektraweb PMS** kartı (yalnızca yönetici). Gerekli bilgiler: Elektraweb **Booking API** için *hotel-id*, *kullanıcı kodu* ve *şifre*
+(ya da API anahtarı); bunları Elektraweb destek hattından veya bayinizden "Booking API / B2B erişimi" diyerek isteyin.
+1. Bilgileri girip **Kaydet**, sonra **Bağlantıyı test et** (giriş ve oda tipleri listelenir).
+2. **Oda tiplerini içe aktar**: PMS'teki oda tipleri yerel tiplerle ad üzerinden eşlenir, olmayanlar eklenir (adet 1 gelir; Odalar & Fiyatlar'dan düzeltin).
+3. **Entegrasyonu etkinleştir**: takvimde eşlenmiş oda tipleri için boş oda ve gecelik fiyat canlı olarak PMS'ten gelir (mavi nokta), satışa kapalı günler ✕.
+4. **Rezervasyonları eşitle**: PMS'teki rezervasyonlar (son 7 gün + 400 gün ileri) Rezervasyonlar listesine "pms" kaynaklı olarak işlenir; otomatik eşitleme 30 dakikada birdir.
+   Böylece giriş günü listesi ve "Karşılama" düğmesi PMS rezervasyonları için de çalışır.
+Panelden PMS'e rezervasyon **yazılmaz**: onaylanan talep PMS'e elle girilir, PMS rezervasyon numarası eşitlemeyle panele gelir.
+Teknik: `server/elektraweb.js`, belge https://agency.docs.bookingapi.elektraweb.com/ (login → JWT günde bir; hotel-definitions, availability, agency/reservation/list).
+
 ### Raporlar
 Dönem seçin (bu ay, son 30/90 gün, yıl, özel): yeni talep, teklif, onay, kayıp, dönüşüm, onaylı tutar; yeni sohbet, gelen/giden mesaj,
 **ilk yanıt süresi**; rezervasyon sayısı/tutarı, oda tipine göre dağılım, 30 günlük doluluk; talep kaynağı, kaybedilme nedenleri, kullanıcı performansı.

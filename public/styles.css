@@ -499,6 +499,7 @@ tr.row-bad td { opacity: .6; }
 .cal-cell.busy { background: var(--orange-soft); }
 .cal-cell.full { background: var(--red-soft); color: var(--red); }
 .cal-cell.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-cell.pms b::after { content: ''; display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); margin-left: 3px; vertical-align: top; }
 .arr-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
 .arr-row:last-child { border-bottom: 0; }
 .arr-row b { display: block; }

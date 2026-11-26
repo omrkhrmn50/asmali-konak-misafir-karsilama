@@ -60,12 +60,29 @@ async function homeSales() {
   } catch { slot.innerHTML = ''; }
 }
 
+function ewCard(s) {
+  const on = s.ew_enabled === '1';
+  return `<form class="card" id="ew-form"><div class="card-head"><h2>Elektraweb PMS</h2>${badge(on ? (s.ew_last_error ? 'failed' : 'sent') : 'cancelled', on ? (s.ew_last_error ? 'Hata' : 'Bağlı') : 'Kapalı')}</div>
+    <p class="muted small" style="margin-bottom:12px">Otelin Elektraweb Booking API erişimi (hotel-id, kullanıcı kodu, şifre) Elektraweb destek/bayiden alınır. Bağlanınca: oda tipleri eşlenir, takvimde PMS müsaitliği ve fiyatı görünür, PMS rezervasyonları 30 dakikada bir buraya eşitlenir (pms_ref = Elektraweb rezervasyon no).</p>
+    <div class="switch-row" style="padding-top:0"><div><b>Entegrasyonu etkinleştir</b><span>Takvim ve rezervasyon listesi PMS ile beslenir.</span></div><button type="button" class="switch ${on ? 'on' : ''}" id="ew-switch"></button></div>
+    <div class="form-grid" style="margin-top:12px">
+      <div class="field"><label>Hotel ID</label><input class="input" name="ew_hotel_id" value="${esc(s.ew_hotel_id || '')}" placeholder="24204" inputmode="numeric"></div>
+      <div class="field"><label>Para birimi</label><select class="input" name="ew_currency">${['', 'EUR', 'TRY', 'USD', 'GBP'].map((c) => `<option value="${c}" ${(s.ew_currency || '') === c ? 'selected' : ''}>${c || 'Teklif para birimi'}</option>`).join('')}</select></div>
+      <div class="field"><label>Kullanıcı kodu</label><input class="input" name="ew_usercode" value="${esc(s.ew_usercode || '')}" autocomplete="off"></div>
+      <div class="field"><label>Şifre</label><input class="input" type="password" name="ew_password" value="${esc(s.ew_password || '')}" placeholder="değiştirmek için yazın" autocomplete="new-password"></div>
+      <div class="field span-2"><label>API anahtarı <span class="muted">(varsa; kullanıcı/şifre yerine)</span></label><input class="input" type="password" name="ew_apikey" value="${esc(s.ew_apikey || '')}" autocomplete="new-password"></div>
+    </div>
+    <div class="switch-row"><div><b>Rezervasyonları otomatik eşitle</b><span>30 dakikada bir; son 7 gün + 400 gün ileri.</span></div><button type="button" class="switch ${s.ew_auto_sync !== '0' ? 'on' : ''}" id="ew-auto"></button></div>
+    <div class="small muted" style="margin:8px 0">${s.ew_last_sync ? `Son eşitleme: ${fmtDT(s.ew_last_sync.replace('T', ' '))}` : 'Henüz eşitlenmedi'}${s.ew_last_error ? ` · <span style="color:var(--red)">${esc(s.ew_last_error)}</span>` : ''}</div>
+    <div class="actions" style="margin-top:10px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" type="submit">Kaydet</button><button type="button" class="btn btn-sm" data-act="ew-test">Bağlantıyı test et</button><button type="button" class="btn btn-sm" data-act="ew-import">Oda tiplerini içe aktar</button><button type="button" class="btn btn-sm" data-act="ew-sync">Rezervasyonları şimdi eşitle</button></div>
+    <div id="ew-result" class="small" style="margin-top:10px"></div></form>`;
+}
 async function usersCard() {
   const slot = $('#settings-extra'); if (!slot) return;
   const admin = state.user?.role === 'admin';
   let list = [];
   if (admin) { try { list = await api('/users'); } catch {} }
-  slot.innerHTML = `
+  slot.innerHTML = `${admin ? ewCard(state.settings) : ''}
     ${admin ? `<div class="card"><div class="card-head"><h2>Kullanıcılar</h2><span class="small muted">${list.length} hesap</span></div>
       <p class="muted small" style="margin-bottom:10px">Yönetici: her şey · Satış: gelen kutusu, talepler, rezervasyonlar, mesajlar · Resepsiyon: misafir karşılama, sohbet, takvim görüntüleme.</p>
       <div class="table-wrap"><table><tbody>${list.map((u) => `<tr class="${u.active ? '' : 'muted'}"><td><b>${esc(u.name)}</b><div class="small muted mono">${esc(u.username)}</div></td><td>${badge(u.role === 'admin' ? 'sent' : u.role === 'sales' ? 'queued' : 'pending', ROLES[u.role])}</td>
@@ -81,8 +98,29 @@ async function usersCard() {
 registerModule({
   routes: [{ route: 'reports', label: 'Raporlar', icon: CHART, group: 'Yönetim', roles: ['admin', 'sales'] }],
   pages: { reports: reportsPage },
-  afterRender(route) { if (route === 'home') homeSales(); if (route === 'settings') usersCard(); },
+  async afterRender(route) {
+    if (route === 'home') homeSales();
+    if (route === 'settings') {
+      await usersCard();
+      const f = $('#ew-form'); if (!f) return;
+      $('#ew-switch').onclick = (e) => e.target.classList.toggle('on');
+      $('#ew-auto').onclick = (e) => e.target.classList.toggle('on');
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const body = Object.fromEntries(new FormData(f).entries());
+        body.ew_enabled = $('#ew-switch').classList.contains('on') ? '1' : '0'; body.ew_auto_sync = $('#ew-auto').classList.contains('on') ? '1' : '0';
+        try { await api('/settings', { method: 'PUT', body }); state.settings = await api('/settings'); toast('Elektraweb ayarları kaydedildi', 'ok'); } catch (err) { toast(err.message, 'err'); }
+      });
+    }
+  },
   actions: {
+    'ew-test': async (el) => {
+      const box = $('#ew-result'); box.textContent = 'Bağlanılıyor…'; el.disabled = true;
+      try { const r = await api('/elektraweb/test', { method: 'POST' }); box.innerHTML = `<span style="color:var(--green)">Giriş başarılı</span> · ${esc(r.name || '')} · izinli otel: ${esc((r.allowed_hotel_ids || []).join(', ') || '—')}<br>Oda tipleri: ${r.room_types.length ? r.room_types.map((t) => `${esc(t.name)} (${t.id})`).join(', ') : esc(r.room_types_error || 'yok')}`; }
+      catch (e) { box.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`; } finally { el.disabled = false; }
+    },
+    'ew-import': async (el) => { el.disabled = true; try { const r = await api('/elektraweb/import-room-types', { method: 'POST' }); toast(`${r.total} oda tipi: ${r.linked} eşlendi, ${r.created} eklendi`, 'ok'); } catch (e) { toast(e.message, 'err'); } finally { el.disabled = false; } },
+    'ew-sync': async (el) => { el.disabled = true; try { const r = await api('/elektraweb/sync', { method: 'POST' }); toast(`PMS: ${r.total} rezervasyon · ${r.added} yeni, ${r.updated} güncellendi`, 'ok'); hooks.navigate(); } catch (e) { toast(e.message, 'err'); } finally { el.disabled = false; } },
     'rep-range': (el) => { S.from = el.dataset.f; S.to = el.dataset.t; hooks.navigate(); },
     'rep-apply': () => { S.from = $('#rep-from').value || S.from; S.to = $('#rep-to').value || S.to; hooks.navigate(); },
     'user-add': async () => { const d = Object.fromEntries(new FormData($('#user-new')).entries()); await api('/users', { method: 'POST', body: d }); toast('Kullanıcı eklendi', 'ok'); usersCard(); },

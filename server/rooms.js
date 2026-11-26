@@ -7,6 +7,7 @@ import * as wa from './whatsapp.js';
 import { enqueueGuest } from './queue.js';
 import { normalizePhone, isValidPhone } from './phone.js';
 import { upsertConversation } from './inbox.js';
+import * as ew from './elektraweb.js';
 
 const ACTIVE = `status IN ('option','confirmed','checked_in')`;
 export const nights = (a, b) => { if (!a || !b) return 0; const n = Math.round((new Date(b) - new Date(a)) / 864e5); return n > 0 ? n : 0; };
@@ -154,11 +155,22 @@ export function registerRoutes(app) {
     for (const p of q.perNight) minFree = Math.min(minFree, (db.prepare('SELECT count FROM room_types WHERE id = ?').get(Number(b.room_type_id))?.count || 0) - bookedOn(Number(b.room_type_id), p.date));
     res.json({ ok: true, ...q, free: minFree === Infinity ? null : minFree });
   });
-  app.get('/api/availability', (req, res) => {
+  app.get('/api/availability', async (req, res) => {
     const from = isDate(req.query.from) ? req.query.from : localToday();
     const to = isDate(req.query.to) ? req.query.to : addDays(from, 31);
     if (nights(from, to) > 120) return res.status(400).json({ error: 'En fazla 120 gün' });
-    res.json(availability(from, to));
+    const out = availability(from, to);
+    if (ew.enabled()) {
+      try {
+        const map = await ew.availabilityMap(from, to);
+        for (const t of out.types) {
+          if (!t.ew_room_type_id) continue;
+          for (const c of t.cells) { const m = map[`${t.ew_room_type_id}|${c.date}`]; if (m) { c.pms_free = m.free; c.pms_price = m.price; c.stopsell = m.stopsell; } }
+        }
+        out.pms = 'elektraweb';
+      } catch (e) { out.pms_error = e.message; }
+    }
+    res.json(out);
   });
 
   // ---- Rezervasyonlar ----

@@ -97,6 +97,7 @@ for (const sql of [
   `ALTER TABLE messages ADD COLUMN recipient_id INTEGER`,
   `ALTER TABLE messages ADD COLUMN priority INTEGER NOT NULL DEFAULT 0`,     // 0 = karşılama (öncelikli), 1 = kampanya
   `ALTER TABLE messages ADD COLUMN source TEXT NOT NULL DEFAULT ''`,         // '' | test | reply (hızlı yanıt) | auto (otomatik yanıt)
+  `ALTER TABLE room_types ADD COLUMN ew_room_type_id INTEGER`,                // Elektraweb oda tipi eşlemesi
 ]) { try { db.exec(sql); } catch {} }
 db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_campaign ON messages(campaign_id)`);
 
@@ -249,6 +250,11 @@ const DEFAULT_SETTINGS = {
   auto_reply_cooldown_hours: '24',   // aynı numaraya en fazla bu sıklıkta otomatik yanıt
   default_currency: 'EUR',           // teklif / rezervasyon para birimi
   inbox_sync_on_start: '1',          // bağlanınca son sohbetleri gelen kutusuna al
+  ew_enabled: '0',                   // Elektraweb PMS entegrasyonu
+  ew_hotel_id: '', ew_usercode: '', ew_password: '', ew_apikey: '',
+  ew_currency: '',                   // boşsa default_currency
+  ew_auto_sync: '1',                 // 30 dk'da bir PMS rezervasyonlarını eşitle
+  ew_last_sync: '', ew_last_error: '',
   session_secret: crypto.randomBytes(32).toString('hex'),
   seed_version: '0',
 };

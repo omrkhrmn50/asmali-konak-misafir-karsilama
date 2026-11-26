@@ -98,6 +98,10 @@ WhatsApp numarasından gider. Kaynak kod özel bir GitHub deposunda; sunucu 10 d
 - **Raporlar**: dönem özeti, ilk yanıt süresi, dönüşüm, doluluk, kaynak ve kullanıcı dağılımı; Genel Bakış'ta satış özeti.
 - Düzeltmeler: tarih ilerletmede UTC kayması (sonsuz döngü), yabancı numara ülke kodu, "İPTAL" Türkçe İ.
 
+- PMS: **Elektraweb**. Booking API belgeleri incelendi (login/JWT, hotel-definitions, availability, reservation list, createReservation);
+  `server/elektraweb.js` ile oda tipi eşleme, canlı müsaitlik/fiyat (takvim), PMS rezervasyonlarını 30 dk'da bir eşitleme ve Ayarlar kartı eklendi.
+  API erişim bilgileri (hotel-id, kullanıcı, şifre) otel tarafından Elektraweb'den alınacak; canlı test o zaman yapılacak.
+
 ## 5. Sunucuda işletim
 
 - Sistem Windows açılışında arka planda başlar (`servis-kur.bat` ile kurulu).
