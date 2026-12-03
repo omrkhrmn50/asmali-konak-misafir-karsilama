@@ -23,6 +23,7 @@ export const state = {
   browserPath: null,
   startedAt: null,
   attempts: 0,
+  counters: { message: 0, lid: 0, cus: 0, other: 0, inbound: 0, unresolved: 0 },
 };
 
 let client = null;
@@ -116,17 +117,25 @@ function buildClient() {
       me: { number: info?.wid?.user || '', name: info?.pushname || '' },
     });
   });
-  c.on('message', (msg) => {
+  c.on('message', async (msg) => {
     try {
-      if (msg.fromMe || !msg.from || !msg.from.endsWith('@c.us')) return;
-      events.emit('inbound', describeMessage(msg));
-    } catch {}
+      state.counters.message++;
+      if (msg.fromMe || !msg.from) return;
+      const kind = msg.from.endsWith('@c.us') ? 'cus' : msg.from.endsWith('@lid') ? 'lid' : 'other';
+      state.counters[kind]++;
+      if (kind === 'other') return;                       // grup, yayın, durum vb.
+      const phone = await resolvePhone(msg.from);
+      if (!phone) { state.counters.unresolved++; console.warn('[whatsapp] numara çözülemedi:', msg.from); return; }
+      state.counters.inbound++;
+      events.emit('inbound', describeMessage(msg, phone));
+    } catch (e) { console.warn('[whatsapp] gelen mesaj işlenemedi:', e.message); }
   });
   // Telefondan / WhatsApp Web'den elle yazılan yanıtlar da gelen kutusunda görünsün
-  c.on('message_create', (msg) => {
+  c.on('message_create', async (msg) => {
     try {
-      if (!msg.fromMe || !msg.to || !msg.to.endsWith('@c.us')) return;
-      events.emit('outbound', describeMessage(msg));
+      if (!msg.fromMe || !msg.to || !/@(c\.us|lid)$/.test(msg.to)) return;
+      const phone = await resolvePhone(msg.to);
+      if (phone) events.emit('outbound', describeMessage(msg, phone));
     } catch {}
   });
   c.on('disconnected', (reason) => {
@@ -136,12 +145,35 @@ function buildClient() {
   return c;
 }
 
+/**
+ * WhatsApp 2025'ten beri birçok sohbeti telefon numarası (…@c.us) yerine LID kimliğiyle (…@lid) gönderiyor.
+ * LID'i telefon numarasına çevirir; sonuç önbelleğe alınır.
+ */
+const lidCache = new Map();
+export async function resolvePhone(wid) {
+  wid = String(wid || '');
+  if (wid.endsWith('@c.us')) return wid.replace('@c.us', '');
+  if (!wid.endsWith('@lid')) return null;
+  if (lidCache.has(wid)) return lidCache.get(wid);
+  let phone = null;
+  try {
+    const r = await client.getContactLidAndPhone([wid]);
+    const pn = r?.[0]?.pn;
+    if (pn) phone = String(pn).replace('@c.us', '').replace(/\D/g, '') || null;
+  } catch (e) { console.warn('[whatsapp] LID çözümleme hatası:', e.message); }
+  if (!phone) {
+    try { const c = await client.getContactById(wid); if (c?.number) phone = String(c.number).replace(/\D/g, ''); } catch {}
+  }
+  if (phone) lidCache.set(wid, phone);
+  return phone;
+}
+
 const MEDIA_TYPES = { image: 'image', video: 'video', audio: 'audio', ptt: 'audio', document: 'document', sticker: 'sticker' };
 /** Gelen/giden WhatsApp mesajını sade bir kayda çevirir. */
-export function describeMessage(msg) {
+export function describeMessage(msg, phone) {
   const other = msg.fromMe ? msg.to : msg.from;
   return {
-    phone: String(other || '').replace('@c.us', ''),
+    phone: phone || String(other || '').replace('@c.us', ''),
     body: msg.body || '',
     name: msg._data?.notifyName || '',
     waId: msg.id?._serialized || null,
@@ -159,22 +191,28 @@ export async function fetchHistory(phoneDigits, limit = 50) {
   const chatId = await resolveChatId(phoneDigits);
   const chat = await client.getChatById(chatId);
   const msgs = await chat.fetchMessages({ limit });
-  return msgs.filter((m) => m.type !== 'e2e_notification' && m.type !== 'notification_template').map(describeMessage);
+  return msgs.filter((m) => m.type !== 'e2e_notification' && m.type !== 'notification_template').map((m) => describeMessage(m, phoneDigits));
 }
 
 /** Son sohbetler (grup hariç) – gelen kutusunu ilk kez doldurmak için. */
 export async function recentChats(limit = 40) {
   if (!isReady()) throw new Error('WhatsApp bağlı değil');
   const chats = await client.getChats();
-  return chats
-    .filter((c) => !c.isGroup && c.id?.server === 'c.us')
+  const picked = chats
+    .filter((c) => !c.isGroup && ['c.us', 'lid'].includes(c.id?.server))
     .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
-    .slice(0, limit)
-    .map((c) => ({
-      phone: c.id.user, name: c.name || '', unread: c.unreadCount || 0,
+    .slice(0, limit);
+  const out = [];
+  for (const c of picked) {
+    const phone = await resolvePhone(c.id._serialized);
+    if (!phone) continue;
+    out.push({
+      phone, name: c.name || '', unread: c.unreadCount || 0,
       lastBody: c.lastMessage?.body || '', lastTs: (c.timestamp || 0) * 1000, lastFromMe: !!c.lastMessage?.fromMe,
       lastWaId: c.lastMessage?.id?._serialized || null, lastType: c.lastMessage?.type || 'chat',
-    }));
+    });
+  }
+  return out;
 }
 
 /** Medyayı indirir: { mimetype, data(base64), filename } veya null. */
@@ -246,6 +284,7 @@ export async function diagnostics() {
     status: state.status,
     error: state.error,
     attempts: state.attempts,
+    counters: state.counters,
     startedAgoSec: state.startedAt ? Math.round((Date.now() - state.startedAt) / 1000) : null,
     node: process.version,
     platform: `${process.platform} ${os.release()}`,
