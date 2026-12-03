@@ -272,6 +272,7 @@ const pages = {
           </div>
           <div class="card-head" style="margin-top:26px"><h2>Otomatik Yanıt</h2></div>
           <p class="muted small" style="margin-bottom:14px">Bu hatta yazan yeni kişilere ilk mesajlarında otomatik yanıt gönderilir: mesai içinde “karşılama”, mesai dışında “mesai dışı” şablonu. Son ${esc(s.auto_reply_cooldown_hours || 24)} saat içinde mesaj gönderdiğimiz numaralara (misafirler, kampanya alıcıları) tekrar yanıt verilmez.</p>
+          ${(() => { try { const l = JSON.parse(s.auto_reply_last || ''); return `<div class="small" style="margin:-6px 0 12px;padding:10px 12px;border-radius:10px;background:var(--surface-2)"><b>Son gelen mesaj:</b> ${esc(fmtPhone(l.phone))} · ${esc(fmtDT(l.at.replace('T', ' ')))} · “${esc(l.body)}”<br>${l.decision === 'sent' ? '<span style="color:var(--green)">Otomatik yanıt gönderildi</span>' : '<span style="color:var(--orange)">Yanıt verilmedi</span>'}: ${esc(l.reason || '')}</div>`; } catch { return ''; } })()}
           <div class="switch-row" style="padding-top:0">
             <div><b>Otomatik yanıt</b><span>Kapalıyken hızlı yanıtlar yalnızca elle gönderilir.</span></div>
             <button type="button" class="switch ${s.auto_reply === '1' ? 'on' : ''}" id="autoreply-switch"></button>

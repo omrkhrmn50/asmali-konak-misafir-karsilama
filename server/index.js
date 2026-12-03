@@ -476,7 +476,7 @@ app.delete('/api/blocklist/:phone', (req, res) => {
 const PUBLIC_SETTINGS = ['hotel_name', 'country_code', 'step_delay_sec', 'guest_gap_sec', 'typing_simulation',
   'campaign_gap_sec', 'campaign_daily_limit', 'campaign_hour_start', 'campaign_hour_end',
   'auto_reply', 'auto_reply_hour_start', 'auto_reply_hour_end', 'auto_reply_template_id', 'auto_reply_afterhours_template_id', 'auto_reply_cooldown_hours',
-  'default_currency', 'inbox_sync_on_start', 'ew_enabled', 'ew_hotel_id', 'ew_usercode', 'ew_password', 'ew_apikey', 'ew_currency', 'ew_auto_sync', 'ew_last_sync', 'ew_last_error'];
+  'default_currency', 'inbox_sync_on_start', 'auto_reply_last', 'ew_enabled', 'ew_hotel_id', 'ew_usercode', 'ew_password', 'ew_apikey', 'ew_currency', 'ew_auto_sync', 'ew_last_sync', 'ew_last_error'];
 const SECRET_SETTINGS = ['ew_password', 'ew_apikey'];
 app.get('/api/countries', (_req, res) => res.json(COUNTRIES));
 app.get('/api/settings', (_req, res) => {

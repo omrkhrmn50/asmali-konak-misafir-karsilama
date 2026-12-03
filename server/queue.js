@@ -1,4 +1,4 @@
-import { db, getSetting } from './db.js';
+import { db, getSetting, setSetting } from './db.js';
 import * as wa from './whatsapp.js';
 
 const TICK_MS = 1500;
@@ -132,24 +132,30 @@ export function enqueueReply(phone, template, source = 'reply') {
  * Son N saat içinde bu numaraya herhangi bir mesaj gitmişse (karşılama, kampanya, yanıt) tekrar yanıt vermez.
  */
 function maybeAutoReply(phone, body) {
-  if (getSetting('auto_reply') !== '1' || isBlocked(phone)) return false;
+  // Son karar Ayarlar → Otomatik Yanıt kartında gösterilir (neden yanıt verilmediği anlaşılsın diye)
+  const note = (decision, reason) => {
+    setSetting('auto_reply_last', JSON.stringify({ phone, at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19), body: String(body || '').slice(0, 60), decision, reason }));
+    console.log('[auto-reply]', phone, decision, reason || '');
+    return decision === 'sent';
+  };
+  if (getSetting('auto_reply') !== '1') return note('skipped', 'Otomatik yanıt kapalı');
+  if (isBlocked(phone)) return note('skipped', 'Numara engel listesinde');
   const hours = Math.max(1, Number(getSetting('auto_reply_cooldown_hours')) || 24);
   const recent = db.prepare(
-    `SELECT 1 FROM messages WHERE phone = ? AND status IN ('sent','pending','sending')
-     AND created_at > datetime('now','localtime', ?) LIMIT 1`
+    `SELECT source, status, created_at FROM messages WHERE phone = ? AND status IN ('sent','pending','sending')
+     AND created_at > datetime('now','localtime', ?) ORDER BY id DESC LIMIT 1`
   ).get(phone, `-${hours} hours`);
-  if (recent) return false;
+  if (recent) return note('skipped', `Son ${hours} saat içinde bu numaraya mesaj gönderilmiş (${recent.source || 'karşılama'} · ${recent.created_at})`);
   const h = new Date().getHours();
   const start = Number(getSetting('auto_reply_hour_start')) || 0;
   const end = Number(getSetting('auto_reply_hour_end')) || 24;
   const inHours = h >= start && h < end;
   const tplId = Number(getSetting(inHours ? 'auto_reply_template_id' : 'auto_reply_afterhours_template_id'));
   const tpl = tplId ? db.prepare(`SELECT * FROM templates WHERE id = ?`).get(tplId) : null;
-  if (!tpl) return false;
+  if (!tpl) return note('skipped', `${inHours ? 'Mesai içi' : 'Mesai dışı'} yanıt şablonu seçilmemiş`);
   enqueueReply(phone, tpl, 'auto');
   wa.events.emit('message', { status: 'queued', phone, auto: true });
-  console.log('[auto-reply]', phone, inHours ? 'mesai içi' : 'mesai dışı', `← "${String(body).slice(0, 40)}"`);
-  return true;
+  return note('sent', `${inHours ? 'Mesai içi' : 'Mesai dışı'} · "${tpl.name}" kuyruğa alındı`);
 }
 
 async function tick() {
