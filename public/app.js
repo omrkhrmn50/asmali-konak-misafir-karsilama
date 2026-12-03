@@ -766,6 +766,16 @@ $('#login-form').addEventListener('submit', async (e) => {
   catch (err) { $('#login-error').textContent = err.message; }
 });
 hooks.showLogin = showLogin; hooks.navigate = navigate;
+// Uygulama olarak yükleme (PWA): tarayıcı izin verirse menünün altında düğme çıkar
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); installPrompt = e;
+  const foot = $('.sidebar-foot'); if (!foot || $('#install-btn')) return;
+  const b = document.createElement('button'); b.id = 'install-btn'; b.className = 'btn btn-sm'; b.textContent = '⬇︎ Uygulama olarak yükle';
+  b.onclick = async () => { installPrompt.prompt(); const r = await installPrompt.userChoice; if (r.outcome === 'accepted') b.remove(); };
+  foot.insertBefore(b, $('#logout-btn'));
+});
+window.addEventListener('appinstalled', () => { $('#install-btn')?.remove(); toast('Uygulama yüklendi', 'ok'); });
 window.addEventListener('hashchange', navigate);
 
 (async () => {
@@ -776,6 +786,7 @@ window.addEventListener('hashchange', navigate);
     $('.login-logo').outerHTML = `<img class="login-logo-img" src="${me.logo.full}" alt="${esc(me.hotel_name)}">`;
     $('.brand-mark').innerHTML = `<img src="${me.logo.mark}" alt="">`; $('.brand-mark').classList.add('has-logo');
     $('link[rel=icon]').href = me.logo.mark;
+    $('link[rel=apple-touch-icon]').href = `/icons/${me.hotel_id}-192.png`; $('meta[name=theme-color]').content = '#ffffff';
   } else if (me.emoji) { $('.login-logo').textContent = me.emoji; $('.brand-mark').textContent = me.emoji; }
   state.user = me.user;
   me.authenticated ? showApp() : showLogin();

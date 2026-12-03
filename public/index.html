@@ -6,6 +6,13 @@
   <title>Misafir Karşılama</title>
   <meta name="description" content="Asmalı Konak – WhatsApp üzerinden otomatik misafir karşılama resepsiyon paneli">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%231d1d1f'/><text x='32' y='43' font-size='32' text-anchor='middle'>🏡</text></svg>">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#1d1d1f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Panel">
+  <link rel="apple-touch-icon" href="/icons/asmali-192.png">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -48,5 +55,11 @@
   <div id="toasts"></div>
   <div id="modal-root"></div>
   <script type="module" src="/app.js"></script>
+  <script>
+    // PWA: service worker yalnızca güvenli bağlamda (HTTPS veya localhost) kurulur; API istekleri önbelleğe alınmaz.
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+  </script>
 </body>
 </html>

@@ -169,6 +169,20 @@ Teknik: `server/elektraweb.js`, belge https://agency.docs.bookingapi.elektraweb.
 Dönem seçin (bu ay, son 30/90 gün, yıl, özel): yeni talep, teklif, onay, kayıp, dönüşüm, onaylı tutar; yeni sohbet, gelen/giden mesaj,
 **ilk yanıt süresi**; rezervasyon sayısı/tutarı, oda tipine göre dağılım, 30 günlük doluluk; talep kaynağı, kaybedilme nedenleri, kullanıcı performansı.
 
+## Paneli uygulama olarak kurma (PWA)
+
+Panel, telefon ve bilgisayara uygulama gibi kurulabilir (kendi simgesi, tam ekran, adres çubuğu yok). Otelin logosuyla gelir.
+
+- **Android (Chrome):** panel adresini açın → ⋮ menü → **Ana ekrana ekle / Uygulamayı yükle**.
+- **iPhone (Safari):** paylaş düğmesi → **Ana Ekrana Ekle**.
+- **Windows (Chrome/Edge):** adres çubuğunun sağındaki **yükle** simgesi ya da ⋮ → *Uygulama olarak yükle*. Bu seçenek yalnızca
+  HTTPS veya `localhost` adreslerinde çıkar; `http://10.50.20.2:3000` gibi yerel ağ adreslerinde ⋮ → **Diğer araçlar → Kısayol oluştur → "Pencere olarak aç"** ile
+  aynı görünüm elde edilir (resepsiyon PC'lerinde `scripts\resepsiyon-kisayol.bat` zaten bunu yapar).
+- Panel kendi içinde de uyarır: tarayıcı izin verdiğinde sol menünün altında **"Uygulama olarak yükle"** düğmesi görünür.
+
+Çevrimdışı önbellek (service worker) yalnızca HTTPS/localhost'ta kurulur; API verileri hiçbir zaman önbelleğe alınmaz. Yerel ağda tam PWA
+isteniyorsa sunucuya bir HTTPS sertifikası (ör. Tailscale `tailscale cert` veya kurumsal sertifika) eklenmesi gerekir; istenirse kurulur.
+
 ## GitHub'dan kurulum ve otomatik güncelleme (önerilen)
 
 Proje özel bir GitHub deposunda tutulur: `github.com/omrkhrmn50/asmali-konak-misafir-karsilama`.

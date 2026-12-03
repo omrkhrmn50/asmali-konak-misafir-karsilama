@@ -102,6 +102,12 @@ WhatsApp numarasından gider. Kaynak kod özel bir GitHub deposunda; sunucu 10 d
   `server/elektraweb.js` ile oda tipi eşleme, canlı müsaitlik/fiyat (takvim), PMS rezervasyonlarını 30 dk'da bir eşitleme ve Ayarlar kartı eklendi.
   API erişim bilgileri (hotel-id, kullanıcı, şifre) otel tarafından Elektraweb'den alınacak; canlı test o zaman yapılacak.
 
+### 3 Aralık — LID düzeltmesi, otomatik yanıt canlı, PWA
+- Yunak'ta otomatik yanıt çalışmıyor ve "WhatsApp'tan eşitle" sohbet getirmiyordu: WhatsApp sohbetleri artık `…@lid` kimliğiyle
+  iletiyor, sistem yalnızca `…@c.us` kabul ediyordu. LID → telefon çözümü eklendi; canlı testte 4/4 mesaj alındı, otomatik yanıt gitti.
+- Otomatik yanıt Yunak profilinde varsayılan açık; son gelen mesaj ve karar nedeni Ayarlar'da ve `/api/health`te (numarasız) görünür.
+- Panel PWA oldu: otele göre manifest ve simgeler, service worker (yalnızca HTTPS/localhost), "Uygulama olarak yükle" düğmesi.
+
 ## 5. Sunucuda işletim
 
 - Sistem Windows açılışında arka planda başlar (`servis-kur.bat` ile kurulu).

@@ -504,6 +504,20 @@ app.put('/api/settings', (req, res) => {
 });
 
 // ---------- Statik ----------
+// PWA: otele göre manifest (uygulama adı, simgeler)
+app.get('/manifest.webmanifest', (_req, res) => {
+  const icons = HOTEL.id === 'yunak'
+    ? [{ src: '/icons/yunak-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/yunak-512.png', sizes: '512x512', type: 'image/png' },
+       { src: '/icons/yunak-192-maskable.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' }, { src: '/icons/yunak-512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]
+    : [{ src: '/icons/asmali-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/asmali-512.png', sizes: '512x512', type: 'image/png' },
+       { src: '/icons/asmali-192-maskable.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' }, { src: '/icons/asmali-512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }];
+  res.setHeader('Content-Type', 'application/manifest+json');
+  res.json({
+    name: `${getSetting('hotel_name')} · Panel`, short_name: HOTEL.shortName || getSetting('hotel_name'), description: 'WhatsApp misafir karşılama ve rezervasyon-satış paneli',
+    start_url: '/', scope: '/', display: 'standalone', orientation: 'any', background_color: HOTEL.id === 'yunak' ? '#ffffff' : '#1d1d1f', theme_color: HOTEL.id === 'yunak' ? '#ffffff' : '#1d1d1f', lang: 'tr', icons,
+  });
+});
+app.get('/sw.js', (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(ROOT, 'public', 'sw.js')); });
 app.use(express.static(path.join(ROOT, 'public'), { extensions: ['html'] }));
 app.get('*', (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
 
