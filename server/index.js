@@ -79,7 +79,11 @@ let APP_VERSION = 'dev';
 try { APP_VERSION = require('node:child_process').execSync('git rev-parse --short HEAD', { cwd: ROOT, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch {}
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, hotel: HOTEL.id, version: APP_VERSION, whatsapp: wa.state.status, ready: wa.state.status === 'ready',
-             uptime_sec: Math.round(process.uptime()), pending: stats().pending, unread: inbox.unreadTotal() });
+             uptime_sec: Math.round(process.uptime()), pending: stats().pending, unread: inbox.unreadTotal(),
+             // izleme için kişisel veri içermeyen tanılama: son gelen mesaj zamanı ve son otomatik yanıt kararı
+             last_inbound_at: db.prepare(`SELECT MAX(created_at) t FROM chat_messages WHERE direction = 'in'`).get().t,
+             auto_reply: (() => { try { const l = JSON.parse(getSetting('auto_reply_last') || ''); return { at: l.at, decision: l.decision, reason: l.reason }; } catch { return null; } })(),
+             auto_reply_on: getSetting('auto_reply') === '1' });
 });
 
 app.use('/api', auth);
