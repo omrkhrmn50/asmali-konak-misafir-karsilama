@@ -287,6 +287,7 @@ if (db.prepare('SELECT COUNT(*) AS c FROM templates').get().c === 0) {
   db.prepare(`INSERT INTO templates(name, steps, is_default, kind) VALUES(?, ?, 0, 'campaign')`)
     .run(HOTEL.campaignTemplateName, JSON.stringify(HOTEL.campaignSteps));
   seedReplyTemplates();
+  applyHotelDefaults();
   setSetting('seed_version', SEED_KEY);
 } else if (getSetting('seed_version') !== SEED_KEY) {
   // Profil şablonları güncellendi: aynı adlı şablonları yeni içerikle değiştir, eksikse ekle
@@ -303,6 +304,7 @@ if (db.prepare('SELECT COUNT(*) AS c FROM templates').get().c === 0) {
   }
   if (HOTEL.id === 'asmali' && getSetting('hotel_name') === 'Asmalı Konak') setSetting('hotel_name', HOTEL.name);
   seedReplyTemplates();
+  applyHotelDefaults();
   setSetting('seed_version', SEED_KEY);
 }
 
@@ -310,6 +312,14 @@ if (db.prepare('SELECT COUNT(*) AS c FROM templates').get().c === 0) {
  * Otel profilindeki hızlı yanıt / otomatik yanıt şablonlarını (kind = 'reply') ekler, varsa adına göre günceller.
  * Otomatik yanıt şablon ayarları boşsa profildeki auto: 'welcome' / 'afterhours' şablonlarına bağlanır.
  */
+/** Profilin tek seferlik ayar varsayılanları (ör. Yunak'ta otomatik yanıt açık); kullanıcı sonradan panelden değiştirebilir. */
+function applyHotelDefaults() {
+  for (const [k, v] of Object.entries(HOTEL.settingDefaults || {})) {
+    const marker = `default_applied_${k}`;
+    if (getSetting(marker) === '1') continue;
+    setSetting(k, v); setSetting(marker, '1');
+  }
+}
 function seedReplyTemplates() {
   const list = HOTEL.replyTemplates || [];
   if (!list.length) return;

@@ -7,7 +7,7 @@ export default {
   shortName: 'Yunak Evleri',
   emoji: '🏰',
   logo: { mark: '/logos/yunak-mark.png', full: '/logos/yunak.png' },
-  seedVersion: 2,
+  seedVersion: 3,
   instagram: 'https://www.instagram.com/yunakevleri/',
   welcomeTemplateName: 'Standart Karşılama',
   campaignTemplateName: 'Yeni Yıl Daveti',
@@ -15,6 +15,8 @@ export default {
   get campaignSteps() { return campaignSteps; },
   /** Rezervasyon & Satış Ofisi hızlı yanıtları ve otomatik yanıtlar */
   get replyTemplates() { return replyTemplates; },
+  /** Satış hattı: gelen ilk mesaja otomatik yanıt açık (mesai 09–18 karşılama, dışında mesai dışı metni) */
+  settingDefaults: { auto_reply: '1', auto_reply_hour_start: '9', auto_reply_hour_end: '18' },
   /** Oda tipleri (ilk kurulumda eklenir; adet ve fiyatlar panelden düzenlenir) */
   roomTypes: [
     { name: 'Classic Room', count: 1, capacity: 2 }, { name: 'Deluxe Room', count: 1, capacity: 2 }, { name: 'Junior Suite', count: 1, capacity: 3 },
