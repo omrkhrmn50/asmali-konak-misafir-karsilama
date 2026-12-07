@@ -14,6 +14,7 @@ import * as rooms from './rooms.js';
 import * as users from './users.js';
 import * as reports from './reports.js';
 import * as elektraweb from './elektraweb.js';
+import * as groups from './groups.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -90,6 +91,7 @@ app.use('/api', auth);
 users.registerRoutes(app);
 reports.registerRoutes(app);
 elektraweb.registerRoutes(app);
+groups.registerRoutes(app);
 inbox.registerRoutes(app);
 leads.registerRoutes(app);
 rooms.registerRoutes(app);
@@ -152,7 +154,7 @@ app.get('/api/templates', (req, res) => {
   const kind = String(req.query.kind || '');
   const rows = kind
     ? db.prepare('SELECT * FROM templates WHERE kind = ? ORDER BY is_default DESC, name').all(kind)
-    : db.prepare(`SELECT * FROM templates ORDER BY CASE kind WHEN 'welcome' THEN 0 WHEN 'campaign' THEN 1 ELSE 2 END, is_default DESC, id`).all();
+    : db.prepare(`SELECT * FROM templates WHERE kind != 'adhoc' ORDER BY CASE kind WHEN 'welcome' THEN 0 WHEN 'campaign' THEN 1 ELSE 2 END, is_default DESC, id`).all();
   res.json(rows.map(parseTpl));
 });
 const cleanKind = (k) => (['campaign', 'reply'].includes(k) ? k : 'welcome');

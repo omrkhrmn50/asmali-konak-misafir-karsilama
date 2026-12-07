@@ -10,6 +10,7 @@ import { db, DATA_DIR, getSetting } from './db.js';
 import * as wa from './whatsapp.js';
 import { enqueueDirect, isBlocked } from './queue.js';
 import { normalizePhone, isValidPhone } from './phone.js';
+import { autoAssign } from './groups.js';
 
 const MEDIA_DIR = path.join(DATA_DIR, 'media');
 fs.mkdirSync(MEDIA_DIR, { recursive: true });
@@ -85,6 +86,7 @@ export async function recordInbound(rec) {
   db.prepare(`INSERT OR IGNORE INTO chat_messages(conversation_id, phone, direction, body, media_type, media_file, media_name, wa_id, source, status, ts)
               VALUES(?, ?, 'in', ?, ?, ?, ?, ?, '', 'received', ?)`)
     .run(conv.id, rec.phone, rec.body || '', rec.mediaType || '', media.media_file, media.media_name, rec.waId, rec.ts);
+  try { autoAssign(conv.id, rec.body || ''); } catch (e) { console.warn('[groups]', e.message); }
   emit(conv, { direction: 'in', body, name: conv.name });
 }
 
@@ -191,13 +193,16 @@ export function startInbox() {
 
 // ---------- API ----------
 export function registerRoutes(app) {
-  const listSql = `SELECT c.*, l.stage AS lead_stage, l.checkin AS lead_checkin, l.checkout AS lead_checkout FROM conversations c LEFT JOIN leads l ON l.id = c.lead_id`;
+  const listSql = `SELECT c.*, l.stage AS lead_stage, l.checkin AS lead_checkin, l.checkout AS lead_checkout,
+    (SELECT GROUP_CONCAT(group_id) FROM conversation_groups cg WHERE cg.conversation_id = c.id) AS group_ids FROM conversations c LEFT JOIN leads l ON l.id = c.lead_id`;
   app.get('/api/conversations', (req, res) => {
     const status = String(req.query.status || 'open');
     const q = String(req.query.q || '').trim();
+    const groupId = Number(req.query.group_id) || 0;
     const where = [];
     const args = [];
-    if (status !== 'all') { where.push('c.status = ?'); args.push(status); }
+    if (status !== 'all' && !groupId) { where.push('c.status = ?'); args.push(status); }
+    if (groupId) { where.push('c.id IN (SELECT conversation_id FROM conversation_groups WHERE group_id = ?)'); args.push(groupId); }
     if (q) { where.push('(c.name LIKE ? OR c.phone LIKE ? OR c.last_body LIKE ?)'); args.push(`%${q}%`, `%${q.replace(/\D/g, '') || q}%`, `%${q}%`); }
     const rows = db.prepare(`${listSql} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY c.unread DESC, c.last_at DESC LIMIT 300`).all(...args);
     res.json({ rows, unread_total: unreadTotal(), open: db.prepare(`SELECT COUNT(*) n FROM conversations WHERE status='open'`).get().n });
@@ -218,7 +223,8 @@ export function registerRoutes(app) {
     const messages = db.prepare(`SELECT * FROM chat_messages WHERE conversation_id = ? ORDER BY ts ASC, id ASC LIMIT 500`).all(conv.id);
     const guest = db.prepare(`SELECT id, first_name, last_name, room, checkin, checkout FROM guests WHERE phone = ? ORDER BY id DESC LIMIT 1`).get(conv.phone);
     const blocked = isBlocked(conv.phone);
-    res.json({ ...conv, messages, guest: guest || null, blocked });
+    const groups = db.prepare(`SELECT g.id, g.name, g.color, cg.source FROM conversation_groups cg JOIN chat_groups g ON g.id = cg.group_id WHERE cg.conversation_id = ? ORDER BY g.name`).all(conv.id);
+    res.json({ ...conv, messages, guest: guest || null, blocked, groups });
   });
 
   app.post('/api/conversations/:id/read', (req, res) => {

@@ -1,7 +1,8 @@
 /* Gelen Kutusu: WhatsApp sohbetleri, panelden yanıt, hızlı yanıt ekleme */
 import { $, esc, api, toast, state, I, fmtPhone, fmtDate, badge, hooks, registerModule, countrySelect } from '../core.js';
+import { loadGroups, groupById, chip, dots, pickGroups, COLORS } from './groups.js';
 
-const S = { rows: [], filter: 'open', q: '', cur: null, conv: null, open: 0 };
+const S = { rows: [], filter: 'open', q: '', cur: null, conv: null, open: 0, group: 0 };
 state.inboxUnread = 0;
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H7l-3 3z"/><path d="M8 9h8M8 12h5"/></svg>';
@@ -26,7 +27,7 @@ const SOURCE = { welcome: 'Karşılama', campaign: 'Toplu gönderim', auto: 'Oto
 export const STAGE = { new: ['Yeni talep', 'pending'], offered: ['Teklif verildi', 'queued'], awaiting_payment: ['Ödeme bekleniyor', 'paused'], confirmed: ['Onaylandı', 'sent'], lost: ['Kaybedildi', 'cancelled'] };
 
 async function loadList() {
-  const r = await api(`/conversations?status=${S.filter}&q=${encodeURIComponent(S.q)}`);
+  const r = await api(`/conversations?status=${S.filter}&q=${encodeURIComponent(S.q)}${S.group ? '&group_id=' + S.group : ''}`);
   S.rows = r.rows; S.open = r.open; state.inboxUnread = r.unread_total;
   document.title = document.title.replace(/^\(\d+\) /, '');
   if (r.unread_total) document.title = `(${r.unread_total}) ` + document.title;
@@ -38,7 +39,7 @@ function listHtml() {
     <div class="ib-item ${c.id === S.cur ? 'active' : ''} ${c.unread ? 'unread' : ''}" data-act="ib-open" data-id="${c.id}">
       <div class="ib-av">${esc(initials(c))}</div>
       <div class="ib-body">
-        <div class="ib-top"><b>${esc(c.name || fmtPhone(c.phone))}</b><span>${timeShort(c.last_at)}</span></div>
+        <div class="ib-top"><b>${dots(c.group_ids)}${esc(c.name || fmtPhone(c.phone))}</b><span>${timeShort(c.last_at)}</span></div>
         <div class="ib-sub"><span>${c.last_dir === 'out' ? '<i class="ib-tick">✓</i>' : ''}${esc(c.last_body || '')}</span>${c.unread ? `<i class="ib-unread">${c.unread}</i>` : ''}</div>
         ${c.lead_stage ? `<div class="ib-chip chip-${c.lead_stage}">${esc(STAGE[c.lead_stage]?.[0] || c.lead_stage)}${c.lead_checkin ? ' · ' + fmtDate(c.lead_checkin) : ''}</div>` : ''}
       </div>
@@ -77,6 +78,7 @@ function threadHtml() {
       <div class="ib-who">
         <input class="ib-name" id="ib-name" value="${esc(c.name)}" placeholder="İsim ekle…" title="İsmi düzenlemek için tıklayın">
         <span class="small muted mono">${esc(fmtPhone(c.phone))}${c.guest ? ` · 🏨 Misafir${c.guest.room ? ' · Oda ' + esc(c.guest.room) : ''}` : ''}${c.blocked ? ' · <b style="color:var(--red)">Engelli</b>' : ''}</span>
+        <div class="ib-groups">${(c.groups || []).map((g) => chip(g, { remove: c.id, small: true })).join('')}${state.user?.role !== 'reception' ? `<button class="g-add-btn" data-act="ib-groups" data-id="${c.id}" title="Gruplara ekle">+ Grup</button>` : ''}</div>
       </div>
       <div class="actions">
         ${c.lead_id ? `<a class="btn btn-sm" href="#leads/${c.lead_id}">${badge(STAGE[c.lead_stage]?.[1] || 'pending', STAGE[c.lead_stage]?.[0] || 'Talep')}</a>` : `<button class="btn btn-sm btn-primary" data-act="ib-lead" data-id="${c.id}">${I.plus} Talep oluştur</button>`}
@@ -150,6 +152,8 @@ registerModule({
   routes: [{ route: 'inbox', label: 'Gelen Kutusu', icon: ICON, group: 'Satış', badge: () => state.inboxUnread }],
   pages: {
     async inbox() {
+      if (state.query?.g) S.group = Number(state.query.g);
+      await loadGroups();
       await loadList();
       return `
         <div class="inbox">
@@ -158,7 +162,8 @@ registerModule({
               <input class="input" id="ib-q" placeholder="Ara…" value="${esc(S.q)}">
               <button class="btn btn-icon" data-act="ib-new" title="Yeni sohbet başlat">${I.plus}</button>
             </div>
-            <div class="segment ib-seg">${[['open', `Açık${S.open ? ' · ' + S.open : ''}`], ['closed', 'Kapalı'], ['all', 'Tümü']].map(([v, l]) => `<button data-act="ib-filter" data-v="${v}" class="${S.filter === v ? 'active' : ''}">${l}</button>`).join('')}</div>
+            <div class="ib-gfilter">${state.groups.length ? `<button class="g-filter ${!S.group ? 'active' : ''}" data-act="ib-group" data-v="0">Tüm sohbetler</button>${state.groups.map((g) => `<button class="g-filter ${S.group === g.id ? 'active' : ''}" data-act="ib-group" data-v="${g.id}" style="--gc:${COLORS[g.color]}"><i></i>${esc(g.name)}${g.unread ? ` <b>${g.unread}</b>` : ''}</button>`).join('')}` : ''}</div>
+            <div class="segment ib-seg ${S.group ? 'hidden' : ''}">${[['open', `Açık${S.open ? ' · ' + S.open : ''}`], ['closed', 'Kapalı'], ['all', 'Tümü']].map(([v, l]) => `<button data-act="ib-filter" data-v="${v}" class="${S.filter === v ? 'active' : ''}">${l}</button>`).join('')}</div>
             <div class="ib-items" id="ib-items">${listHtml()}</div>
             <div class="ib-foot"><button class="btn btn-sm btn-ghost" data-act="ib-sync" title="Son sohbetleri WhatsApp'tan al">${I.refresh} WhatsApp'tan eşitle</button></div>
           </aside>
@@ -204,11 +209,14 @@ registerModule({
       setTimeout(() => $('#nc-name').focus(), 50);
     },
     'ib-lead': (_el, id) => { location.hash = `#leads/new?conv=${id}`; },
+    'ib-group': async (el) => { S.group = Number(el.dataset.v) || 0; history.replaceState(null, '', '#inbox' + (S.group ? '?g=' + S.group : '')); hooks.navigate(); },
+    'ib-groups': (_el) => pickGroups(S.conv, async () => { await loadGroups(); await openConv(S.cur); await refreshList(); }),
   },
   onEvent(type, d) {
     if (type !== 'chat') return;
     if (typeof d.unread_total === 'number') { state.inboxUnread = d.unread_total; renderNavBadge(); }
     if (state.route !== 'inbox') { if (d.direction === 'in' && d.body) toast(`💬 ${d.name || fmtPhone(d.phone)}: ${d.body.slice(0, 60)}`); return; }
+    if (d.group_id != null) loadGroups();
     refreshList();
     if (d.conversation_id && d.conversation_id === S.cur && !d.read) openConv(S.cur);
   },
