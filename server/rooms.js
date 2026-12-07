@@ -42,9 +42,16 @@ export function quote(roomTypeId, checkin, checkout, rooms = 1) {
   return { nights: n, rooms, perNight, total: total * rooms, avg: total / n, currency: db.prepare('SELECT currency FROM room_types WHERE id = ?').get(roomTypeId)?.currency };
 }
 /** Gün için dolu oda sayısı (giriş ≤ gün < çıkış). */
+/** MICE oda blokları (Opsiyon/Kesin) — tablo mice.js tarafından oluşturulur */
+function miceBlocked(roomTypeId, date) {
+  try {
+    return db.prepare(`SELECT COALESCE(SUM(r.rooms), 0) n FROM mice_rooms r JOIN mice_events e ON e.id = r.event_id
+      WHERE e.status IN ('option','definite') AND r.room_type_id = ? AND r.date_from <= ? AND r.date_to > ?`).get(roomTypeId, date, date).n;
+  } catch { return 0; }
+}
 export function bookedOn(roomTypeId, date, excludeId = null) {
   return db.prepare(`SELECT COALESCE(SUM(rooms), 0) n FROM reservations WHERE room_type_id = ? AND ${ACTIVE} AND checkin <= ? AND checkout > ? ${excludeId ? 'AND id != ?' : ''}`)
-    .get(...(excludeId ? [roomTypeId, date, date, excludeId] : [roomTypeId, date, date])).n;
+    .get(...(excludeId ? [roomTypeId, date, date, excludeId] : [roomTypeId, date, date])).n + miceBlocked(roomTypeId, date);
 }
 export function availability(from, to) {
   const types = db.prepare(`SELECT * FROM room_types WHERE active = 1 ORDER BY sort, id`).all();
@@ -55,8 +62,9 @@ export function availability(from, to) {
     types: types.map((t) => ({
       ...t,
       cells: days.map((d) => {
-        const booked = res.filter((r) => r.room_type_id === t.id && r.checkin <= d && r.checkout > d).reduce((a, r) => a + r.rooms, 0);
-        return { date: d, booked, free: Math.max(0, t.count - booked), price: priceFor(t.id, d) };
+        const blocked = miceBlocked(t.id, d);
+        const booked = res.filter((r) => r.room_type_id === t.id && r.checkin <= d && r.checkout > d).reduce((a, r) => a + r.rooms, 0) + blocked;
+        return { date: d, booked, blocked, free: Math.max(0, t.count - booked), price: priceFor(t.id, d) };
       }),
     })),
     reservations: res,

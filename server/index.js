@@ -15,6 +15,7 @@ import * as users from './users.js';
 import * as reports from './reports.js';
 import * as elektraweb from './elektraweb.js';
 import * as groups from './groups.js';
+import * as mice from './mice.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -92,6 +93,7 @@ users.registerRoutes(app);
 reports.registerRoutes(app);
 elektraweb.registerRoutes(app);
 groups.registerRoutes(app);
+mice.registerRoutes(app);
 inbox.registerRoutes(app);
 leads.registerRoutes(app);
 rooms.registerRoutes(app);
@@ -482,7 +484,7 @@ app.delete('/api/blocklist/:phone', (req, res) => {
 const PUBLIC_SETTINGS = ['hotel_name', 'country_code', 'step_delay_sec', 'guest_gap_sec', 'typing_simulation',
   'campaign_gap_sec', 'campaign_daily_limit', 'campaign_hour_start', 'campaign_hour_end',
   'auto_reply', 'auto_reply_hour_start', 'auto_reply_hour_end', 'auto_reply_template_id', 'auto_reply_afterhours_template_id', 'auto_reply_cooldown_hours',
-  'default_currency', 'inbox_sync_on_start', 'auto_reply_last', 'ew_enabled', 'ew_hotel_id', 'ew_usercode', 'ew_password', 'ew_apikey', 'ew_currency', 'ew_auto_sync', 'ew_last_sync', 'ew_last_error'];
+  'default_currency', 'inbox_sync_on_start', 'auto_reply_last', 'mice_default_terms', 'mice_vat_note', 'ew_enabled', 'ew_hotel_id', 'ew_usercode', 'ew_password', 'ew_apikey', 'ew_currency', 'ew_auto_sync', 'ew_last_sync', 'ew_last_error'];
 const SECRET_SETTINGS = ['ew_password', 'ew_apikey'];
 app.get('/api/countries', (_req, res) => res.json(COUNTRIES));
 app.get('/api/settings', (_req, res) => {

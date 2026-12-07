@@ -5,6 +5,7 @@ import './modules/groups.js';
 import './modules/inbox.js';
 import './modules/leads.js';
 import './modules/rooms.js';
+import './modules/mice.js';
 import './modules/admin.js';
 
 // ───────────────────────── WhatsApp durumu ─────────────────────────
@@ -767,6 +768,8 @@ $('#login-form').addEventListener('submit', async (e) => {
   catch (err) { $('#login-error').textContent = err.message; }
 });
 hooks.showLogin = showLogin; hooks.navigate = navigate;
+// Esc ile açık pencereyi kapat
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#modal-root').innerHTML) $('#modal-root').innerHTML = ''; });
 // Uygulama olarak yükleme (PWA): tarayıcı izin verirse menünün altında düğme çıkar
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {

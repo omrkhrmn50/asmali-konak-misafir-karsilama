@@ -82,6 +82,7 @@ function threadHtml() {
       </div>
       <div class="actions">
         ${c.lead_id ? `<a class="btn btn-sm" href="#leads/${c.lead_id}">${badge(STAGE[c.lead_stage]?.[1] || 'pending', STAGE[c.lead_stage]?.[0] || 'Talep')}</a>` : `<button class="btn btn-sm btn-primary" data-act="ib-lead" data-id="${c.id}">${I.plus} Talep oluştur</button>`}
+        ${state.user?.role !== 'reception' ? `<a class="btn btn-sm btn-ghost" href="#mice/new?conv=${c.id}" title="Bu sohbetten MICE / etkinlik dosyası aç">🏛️ Etkinlik</a>` : ''}
         <button class="btn btn-sm btn-ghost" data-act="ib-history" data-id="${c.id}" title="Son 60 mesajı WhatsApp'tan çek">${I.refresh} Geçmiş</button>
         ${c.status === 'open' ? `<button class="btn btn-sm btn-ghost" data-act="ib-close" data-id="${c.id}">Kapat</button>` : `<button class="btn btn-sm" data-act="ib-reopen" data-id="${c.id}">Yeniden aç</button>`}
       </div>
