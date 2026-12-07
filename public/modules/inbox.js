@@ -36,7 +36,7 @@ async function loadList() {
 function listHtml() {
   if (!S.rows.length) return `<div class="empty small" style="padding:30px 10px">${S.q ? 'Eşleşen sohbet yok' : S.filter === 'open' ? 'Açık sohbet yok. WhatsApp\'a yazan herkes burada görünür.' : 'Sohbet yok'}</div>`;
   return S.rows.map((c) => `
-    <div class="ib-item ${c.id === S.cur ? 'active' : ''} ${c.unread ? 'unread' : ''}" data-act="ib-open" data-id="${c.id}">
+    <div class="ib-item ${c.id === S.cur ? 'active' : ''} ${c.unread ? 'unread' : ''}" data-act="ib-open" data-id="${c.id}" draggable="true" data-conv="${c.id}" data-name="${esc(c.name || fmtPhone(c.phone))}">
       <div class="ib-av">${esc(initials(c))}</div>
       <div class="ib-body">
         <div class="ib-top"><b>${dots(c.group_ids)}${esc(c.name || fmtPhone(c.phone))}</b><span>${timeShort(c.last_at)}</span></div>
@@ -108,6 +108,48 @@ function qrHtml(filter = '') {
   return list.map((t) => `<div class="ib-qr-item" data-act="ib-qr-pick" data-id="${t.id}"><b>${esc(t.name)}</b><span>${esc(t.steps.map((s) => s.body).join(' ').replace(/\s+/g, ' ').slice(0, 90))}</span></div>`).join('');
 }
 
+/** Outlook gibi: sohbeti sürükleyip gruba bırak (Tüm sohbetler'e bırakmak = mevcut gruptan çıkar, + Yeni grup = yeni grup aç) */
+function bindDrag() {
+  const list = $('#ib-items'), bar = $('#ib-gfilter'); if (!list || !bar) return;
+  let dragId = null, dragName = '';
+  list.addEventListener('dragstart', (e) => {
+    const it = e.target.closest('.ib-item'); if (!it) return;
+    dragId = Number(it.dataset.conv); dragName = it.dataset.name || '';
+    e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/plain', String(dragId));
+    const ghost = document.createElement('div'); ghost.className = 'ib-ghost'; ghost.textContent = '💬 ' + dragName; document.body.appendChild(ghost);
+    e.dataTransfer.setDragImage(ghost, 12, 12); setTimeout(() => ghost.remove(), 0);
+    it.classList.add('dragging'); document.body.classList.add('ib-dragging');
+  });
+  list.addEventListener('dragend', (e) => { e.target.closest?.('.ib-item')?.classList.remove('dragging'); document.body.classList.remove('ib-dragging'); bar.querySelectorAll('.over').forEach((b) => b.classList.remove('over')); dragId = null; });
+  bar.querySelectorAll('[data-drop]').forEach((b) => {
+    b.addEventListener('dragover', (e) => { if (dragId == null) return; if (b.dataset.drop === '0' && !S.group) return; e.preventDefault(); b.classList.add('over'); });
+    b.addEventListener('dragleave', () => b.classList.remove('over'));
+    b.addEventListener('drop', async (e) => {
+      e.preventDefault(); b.classList.remove('over');
+      const id = Number(e.dataTransfer.getData('text/plain')) || dragId; if (!id) return;
+      try {
+        if (b.dataset.drop === '0') {
+          if (!S.group) return;
+          await api(`/groups/${S.group}/members/${id}`, { method: 'DELETE' });
+          toast(`${dragName} “${groupById(S.group)?.name || 'gruptan'}” grubundan çıkarıldı`);
+        } else if (b.dataset.drop === 'new') {
+          const name = prompt('Yeni grup adı (ör. Yılbaşı 2027):'); if (!name?.trim()) return;
+          const g = await api('/groups', { method: 'POST', body: { name: name.trim(), color: Object.keys(COLORS)[state.groups.length % 8] } });
+          await api(`/groups/${g.id}/members`, { method: 'POST', body: { conversation_id: id } });
+          toast(`“${g.name}” grubu oluşturuldu, ${dragName} eklendi`, 'ok');
+          await loadGroups(); hooks.navigate(); return;
+        } else {
+          const gid = Number(b.dataset.drop);
+          const r = await api(`/groups/${gid}/members`, { method: 'POST', body: { conversation_id: id } });
+          toast(r.added ? `${dragName} → “${groupById(gid)?.name}”` : `${dragName} zaten “${groupById(gid)?.name}” grubunda`, r.added ? 'ok' : '');
+        }
+        await loadGroups(); await refreshList(); if (id === S.cur) await openConv(S.cur);
+        bar.querySelectorAll('[data-drop]').forEach((x) => { const g = groupById(x.dataset.drop); const em = x.querySelector('em'); if (g && em) em.textContent = g.members; });
+      } catch (err) { toast(err.message, 'err'); }
+    });
+  });
+}
+
 async function openConv(id) {
   S.cur = Number(id);
   S.conv = await api(`/conversations/${id}`);
@@ -163,7 +205,8 @@ registerModule({
               <input class="input" id="ib-q" placeholder="Ara…" value="${esc(S.q)}">
               <button class="btn btn-icon" data-act="ib-new" title="Yeni sohbet başlat">${I.plus}</button>
             </div>
-            <div class="ib-gfilter">${state.groups.length ? `<button class="g-filter ${!S.group ? 'active' : ''}" data-act="ib-group" data-v="0">Tüm sohbetler</button>${state.groups.map((g) => `<button class="g-filter ${S.group === g.id ? 'active' : ''}" data-act="ib-group" data-v="${g.id}" style="--gc:${COLORS[g.color]}"><i></i>${esc(g.name)}${g.unread ? ` <b>${g.unread}</b>` : ''}</button>`).join('')}` : ''}</div>
+            <div class="ib-gfilter" id="ib-gfilter"><button class="g-filter ${!S.group ? 'active' : ''}" data-act="ib-group" data-v="0" data-drop="0" title="${S.group ? 'Buraya bırakılan sohbet bu gruptan çıkarılır' : ''}">Tüm sohbetler</button>${state.groups.map((g) => `<button class="g-filter ${S.group === g.id ? 'active' : ''}" data-act="ib-group" data-v="${g.id}" data-drop="${g.id}" style="--gc:${COLORS[g.color]}" title="Sohbeti sürükleyip bu gruba bırakın"><i></i>${esc(g.name)}${g.members ? ` <em>${g.members}</em>` : ''}${g.unread ? ` <b>${g.unread}</b>` : ''}</button>`).join('')}${state.user?.role !== 'reception' ? `<button class="g-filter g-new" data-act="ib-gnew" data-drop="new" title="Yeni grup oluştur (sohbeti buraya bırakırsanız yeni gruba eklenir)">+ Yeni grup</button>` : ''}</div>
+            <div class="ib-drag-hint small muted" id="ib-drag-hint">Sohbeti tutup yukarıdaki bir gruba bırakın</div>
             <div class="segment ib-seg ${S.group ? 'hidden' : ''}">${[['open', `Açık${S.open ? ' · ' + S.open : ''}`], ['closed', 'Kapalı'], ['all', 'Tümü']].map(([v, l]) => `<button data-act="ib-filter" data-v="${v}" class="${S.filter === v ? 'active' : ''}">${l}</button>`).join('')}</div>
             <div class="ib-items" id="ib-items">${listHtml()}</div>
             <div class="ib-foot"><button class="btn btn-sm btn-ghost" data-act="ib-sync" title="Son sohbetleri WhatsApp'tan al">${I.refresh} WhatsApp'tan eşitle</button></div>
@@ -174,6 +217,7 @@ registerModule({
   },
   afterRender(route) {
     if (route !== 'inbox') return;
+    bindDrag();
     let t;
     $('#ib-q').addEventListener('input', (e) => { S.q = e.target.value; clearTimeout(t); t = setTimeout(refreshList, 250); });
     const want = Number(state.query?.c) || S.cur;
@@ -210,6 +254,11 @@ registerModule({
       setTimeout(() => $('#nc-name').focus(), 50);
     },
     'ib-lead': (_el, id) => { location.hash = `#leads/new?conv=${id}`; },
+    'ib-gnew': async () => {
+      const name = prompt('Yeni grup adı (ör. Yılbaşı 2027):'); if (!name?.trim()) return;
+      await api('/groups', { method: 'POST', body: { name: name.trim(), color: Object.keys(COLORS)[state.groups.length % 8] } });
+      toast('Grup oluşturuldu; sohbetleri sürükleyip bırakın', 'ok'); await loadGroups(); hooks.navigate();
+    },
     'ib-group': async (el) => { S.group = Number(el.dataset.v) || 0; history.replaceState(null, '', '#inbox' + (S.group ? '?g=' + S.group : '')); hooks.navigate(); },
     'ib-groups': (_el) => pickGroups(S.conv, async () => { await loadGroups(); await openConv(S.cur); await refreshList(); }),
   },

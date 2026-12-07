@@ -592,3 +592,20 @@ tr.tot td { border-top: 2px solid var(--line); }
 .mc-ev.st-operated { background: var(--surface-2); color: var(--text-2); }
 .page-head { flex-wrap: wrap; }
 .desk-install { justify-content: center; }
+
+/* Sohbeti gruba sürükle-bırak */
+.ib-item[draggable="true"] { cursor: grab; }
+.ib-item.dragging { opacity: .45; }
+.g-filter em { font-style: normal; color: var(--text-3); font-size: 11px; }
+.g-filter.active em { color: rgba(255,255,255,.8); }
+.g-filter.g-new { border-style: dashed; color: var(--accent); }
+.ib-drag-hint { display: none; padding: 0 14px 6px; }
+body.ib-dragging .ib-drag-hint { display: block; }
+body.ib-dragging .ib-gfilter { flex-wrap: wrap; overflow: visible; }
+body.ib-dragging .g-filter[data-drop] { transition: transform .12s var(--ease), box-shadow .12s; }
+body.ib-dragging .g-filter[data-drop]:not([data-drop="0"]), body.ib-dragging .g-filter.g-new { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gc, var(--accent)) 35%, transparent); }
+.g-filter.over { transform: scale(1.08); background: var(--gc, var(--accent)) !important; color: #fff !important; border-color: transparent; box-shadow: 0 6px 18px rgba(0,0,0,.18) !important; }
+.g-filter.over i { background: #fff; }
+.ib-ghost { position: fixed; top: -100px; left: -100px; padding: 8px 12px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+.ib-gfilter { flex-wrap: wrap; overflow-x: visible; max-height: 96px; overflow-y: auto; }
+body.ib-dragging .ib-gfilter { max-height: none; }
