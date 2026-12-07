@@ -165,23 +165,42 @@ Ayarlar → **Elektraweb PMS** kartı (yalnızca yönetici). Gerekli bilgiler: E
 Panelden PMS'e rezervasyon **yazılmaz**: onaylanan talep PMS'e elle girilir, PMS rezervasyon numarası eşitlemeyle panele gelir.
 Teknik: `server/elektraweb.js`, belge https://agency.docs.bookingapi.elektraweb.com/ (login → JWT günde bir; hotel-definitions, availability, agency/reservation/list).
 
+### Gruplar (Yılbaşı, düğün, etkinlik…)
+- **Gruplar** sayfasından grup açın: ad, renk, tür, etkinlik tarihi ve **anahtar kelimeler** (ör. `yılbaşı, yeni yıl, 31 aralık, new year`).
+- Gelen mesaj anahtar kelimelerden birini içerirse sohbet gruba **kendiliğinden** eklenir (Türkçe karakter ve büyük/küçük harf fark etmez);
+  "Geçmişe uygula" son 6 ayın mesajlarını tarar.
+- Gelen Kutusu'nda üstteki grup çubuğuyla filtreleyin; sohbet başlığındaki **+ Grup** ile elle ekleyin, etiketteki × ile çıkarın.
+- Grup sayfası: üyeler, talep aşaması, tarihler, kişi sayısı, not; **Gruba mesaj** (Toplu Gönderim limitleriyle, İPTAL diyenler atlanır), CSV.
+
+### MICE & Etkinlik
+- **MICE & Etkinlik** sayfası: pano (sürükle-bırak), liste, aylık takvim, 14 günlük **salon planı**, **Salonlar** (kapasiteler).
+- Etkinlik dosyası: müşteri, yetkili (WhatsApp sohbeti bağlanır), tarih, kişi, bütçe, kapora, opsiyon tarihi, sorumlu. Her etkinliğe otomatik sohbet grubu açılır.
+  Gelen Kutusu'nda bir sohbetten **🏛️ Etkinlik** ile doğrudan dosya açılır.
+- **Program / BEO**: gün-saat oturumları (toplantı, kahve molası, yemek, gala…), salon, oturma düzeni, menü, teknik ihtiyaç.
+  Salon kapasitesi aşılırsa ve başka etkinlikle aynı salonda saat çakışırsa uyarır.
+- **Konaklama**: oda bloğu (oda tipi, tarih, adet, fiyat, pansiyon). Opsiyon/Kesin bloklar Takvim'deki boş odalardan düşülür.
+- **Bütçe & Teklif**: kalemler + konaklama, kişi başı maliyet; **📄 Teklif** ve **🧾 BEO föyü** yazdırılır / PDF kaydedilir; teklif özeti WhatsApp'tan gönderilir.
+- **Görevler**: etkinlik **Kesin** olunca Satış, Ön Büro, Mutfak, Banket, Teknik, Muhasebe için standart görevler tarihleriyle eklenir; gecikenler kırmızı.
+
 ### Raporlar
 Dönem seçin (bu ay, son 30/90 gün, yıl, özel): yeni talep, teklif, onay, kayıp, dönüşüm, onaylı tutar; yeni sohbet, gelen/giden mesaj,
 **ilk yanıt süresi**; rezervasyon sayısı/tutarı, oda tipine göre dağılım, 30 günlük doluluk; talep kaynağı, kaybedilme nedenleri, kullanıcı performansı.
 
-## Paneli uygulama olarak kurma (PWA)
+## Paneli masaüstü uygulaması olarak kurma (PWA)
 
-Panel, telefon ve bilgisayara uygulama gibi kurulabilir (kendi simgesi, tam ekran, adres çubuğu yok). Otelin logosuyla gelir.
+Sunucu ilk açılışta kendi güvenlik sertifikasını üretir (`data\https`, OpenSSL: Git for Windows ile gelir) ve **3443** portunda
+güvenli adres (HTTPS) açar; güvenlik duvarı kuralını da kendisi ekler. Panel `http://…:3000` adresinden açıldığında sol menünün
+altında **"💻 Masaüstü uygulaması"** düğmesi görünür.
 
-- **Android (Chrome):** panel adresini açın → ⋮ menü → **Ana ekrana ekle / Uygulamayı yükle**.
-- **iPhone (Safari):** paylaş düğmesi → **Ana Ekrana Ekle**.
-- **Windows (Chrome/Edge):** adres çubuğunun sağındaki **yükle** simgesi ya da ⋮ → *Uygulama olarak yükle*. Bu seçenek yalnızca
-  HTTPS veya `localhost` adreslerinde çıkar; `http://10.50.20.2:3000` gibi yerel ağ adreslerinde ⋮ → **Diğer araçlar → Kısayol oluştur → "Pencere olarak aç"** ile
-  aynı görünüm elde edilir (resepsiyon PC'lerinde `scripts\resepsiyon-kisayol.bat` zaten bunu yapar).
-- Panel kendi içinde de uyarır: tarayıcı izin verdiğinde sol menünün altında **"Uygulama olarak yükle"** düğmesi görünür.
+Her bilgisayarda bir kez:
+1. Panelde **💻 Masaüstü uygulaması** → **masaustu-kur.bat** indir → çift tıkla → "Evet" (yönetici izni). Sertifika bilgisayara eklenir,
+   panel güvenli adreste (`https://<sunucu-ip>:3443`) açılır.
+2. Edge: adres çubuğundaki **Uygulamayı yükle** simgesi ya da ⋯ → Uygulamalar → *Bu siteyi uygulama olarak yükle*.
+   Chrome: ⋮ → *Kaydet ve paylaş* → *Sayfayı uygulama olarak yükle*.
+3. Masaüstünde ve Başlat menüsünde otel logolu panel simgesi oluşur; ayrı pencerede açılır.
 
-Çevrimdışı önbellek (service worker) yalnızca HTTPS/localhost'ta kurulur; API verileri hiçbir zaman önbelleğe alınmaz. Yerel ağda tam PWA
-isteniyorsa sunucuya bir HTTPS sertifikası (ör. Tailscale `tailscale cert` veya kurumsal sertifika) eklenmesi gerekir; istenirse kurulur.
+Telefon: Android Chrome ⋮ → *Ana ekrana ekle*; iPhone Safari Paylaş → *Ana Ekrana Ekle* (sertifika gerekmez).
+Kurulum sayfası doğrudan da açılabilir: `http://<sunucu-ip>:3000/kurulum`. HTTPS'i kapatmak için ortam değişkeni `HTTPS=0`.
 
 ## GitHub'dan kurulum ve otomatik güncelleme (önerilen)
 

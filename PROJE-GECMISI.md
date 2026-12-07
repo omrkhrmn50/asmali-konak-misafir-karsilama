@@ -108,6 +108,13 @@ WhatsApp numarasından gider. Kaynak kod özel bir GitHub deposunda; sunucu 10 d
 - Otomatik yanıt Yunak profilinde varsayılan açık; son gelen mesaj ve karar nedeni Ayarlar'da ve `/api/health`te (numarasız) görünür.
 - Panel PWA oldu: otele göre manifest ve simgeler, service worker (yalnızca HTTPS/localhost), "Uygulama olarak yükle" düğmesi.
 
+### 7 Aralık — Gruplar, MICE, masaüstü uygulaması
+- Otomatik yanıt yalnızca müşteri konuşmayı başlattığında gidiyor (telefondan/panelden bizim yazdıklarımıza ve süren sohbetlere gitmez).
+- **Gruplar**: sohbetleri konuya göre toplama, anahtar kelimeyle otomatik ekleme, gruba toplu mesaj, CSV.
+- **MICE & Etkinlik**: etkinlik dosyası, program/BEO, salonlar ve çakışma kontrolü, oda bloğu (müsaitliğe yansır), bütçe/teklif, departman görevleri, yazdırılabilir teklif ve BEO.
+- **Masaüstü PWA**: sunucu kendi HTTPS sertifikasını üretir (3443), bilgisayarlar `masaustu-kur.bat` ile bir kez güvenir ve paneli uygulama olarak kurar.
+- Not: Mac'teki ana klasörde 5 Aralık tarihli, GitHub'a gönderilmemiş görev/işlem kaydı çalışması duruyor; yeni stil dosyası paneli bozduğu için yayına alınmadı.
+
 ## 5. Sunucuda işletim
 
 - Sistem Windows açılışında arka planda başlar (`servis-kur.bat` ile kurulu).

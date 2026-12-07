@@ -16,6 +16,7 @@ import * as reports from './reports.js';
 import * as elektraweb from './elektraweb.js';
 import * as groups from './groups.js';
 import * as mice from './mice.js';
+import * as httpsSrv from './https.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -71,9 +72,11 @@ app.post('/api/logout', (_req, res) => {
   res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; Max-Age=0`);
   res.json({ ok: true });
 });
+httpsSrv.registerPublicRoutes(app);
 app.get('/api/me', (req, res) => {
   const u = verifyToken(parseCookies(req)[COOKIE]);
-  res.json({ authenticated: !!u, user: u ? { id: u.id, username: u.username, name: u.name, role: u.role } : null, hotel_name: getSetting('hotel_name'), hotel_id: HOTEL.id, emoji: HOTEL.emoji, logo: HOTEL.logo || null });
+  res.json({ authenticated: !!u, user: u ? { id: u.id, username: u.username, name: u.name, role: u.role } : null, hotel_name: getSetting('hotel_name'), hotel_id: HOTEL.id, emoji: HOTEL.emoji, logo: HOTEL.logo || null,
+    https: httpsSrv.state.enabled ? { port: httpsSrv.state.port } : null });
 });
 
 // Şifresiz sağlık ucu: yalnızca durum ve sürüm (izleme için)
@@ -532,6 +535,7 @@ const server = app.listen(PORT, () => {
   startWorker();
   inbox.startInbox();
   elektraweb.startAutoSync();
+  httpsSrv.start(app);
 });
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

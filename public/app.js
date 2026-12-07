@@ -793,5 +793,9 @@ window.addEventListener('hashchange', navigate);
     $('link[rel=apple-touch-icon]').href = `/icons/${me.hotel_id}-192.png`; $('meta[name=theme-color]').content = '#ffffff';
   } else if (me.emoji) { $('.login-logo').textContent = me.emoji; $('.brand-mark').textContent = me.emoji; }
   state.user = me.user;
+  if (me.https && location.protocol === 'http:' && !window.matchMedia('(display-mode: standalone)').matches) {
+    const a = document.createElement('a'); a.href = '/kurulum'; a.className = 'btn btn-sm desk-install'; a.textContent = '💻 Masaüstü uygulaması';
+    a.title = 'Paneli bilgisayara uygulama olarak kurun'; $('.sidebar-foot')?.prepend(a);
+  }
   me.authenticated ? showApp() : showLogin();
 })();

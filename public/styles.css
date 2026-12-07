@@ -591,3 +591,4 @@ tr.tot td { border-top: 2px solid var(--line); }
 .mc-ev.st-option { background: var(--orange-soft); color: var(--orange); }
 .mc-ev.st-operated { background: var(--surface-2); color: var(--text-2); }
 .page-head { flex-wrap: wrap; }
+.desk-install { justify-content: center; }
