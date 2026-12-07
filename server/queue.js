@@ -131,7 +131,7 @@ export function enqueueReply(phone, template, source = 'reply') {
  * Otomatik yanıt: gelen mesaja mesai saatine göre "karşılama" ya da "mesai dışı" şablonuyla cevap verir.
  * Son N saat içinde bu numaraya herhangi bir mesaj gitmişse (karşılama, kampanya, yanıt) tekrar yanıt vermez.
  */
-function maybeAutoReply(phone, body) {
+function maybeAutoReply(phone, body, waId = null) {
   // Son karar Ayarlar → Otomatik Yanıt kartında gösterilir (neden yanıt verilmediği anlaşılsın diye)
   const note = (decision, reason) => {
     setSetting('auto_reply_last', JSON.stringify({ phone, at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19), body: String(body || '').slice(0, 60), decision, reason }));
@@ -146,6 +146,12 @@ function maybeAutoReply(phone, body) {
      AND created_at > datetime('now','localtime', ?) ORDER BY id DESC LIMIT 1`
   ).get(phone, `-${hours} hours`);
   if (recent) return note('skipped', `Son ${hours} saat içinde bu numaraya mesaj gönderilmiş (${recent.source || 'karşılama'} · ${recent.created_at})`);
+  // Yalnızca müşteri konuşmayı kendisi başlattığında yanıtla: bizim yazdığımız (telefondan dahil) ya da süren bir sohbete otomatik mesaj gitmez
+  const since = Date.now() - hours * 3600e3;
+  const ours = db.prepare(`SELECT source, ts FROM chat_messages WHERE phone = ? AND direction = 'out' AND ts > ? ORDER BY ts DESC LIMIT 1`).get(phone, since);
+  if (ours) return note('skipped', `Konuşmayı biz başlattık / yanıt verdik (son ${hours} saat içinde ${ours.source === 'phone' ? 'telefondan' : 'panelden'} mesaj gönderilmiş)`);
+  const earlier = db.prepare(`SELECT 1 FROM chat_messages WHERE phone = ? AND direction = 'in' AND ts > ? AND (wa_id IS NULL OR wa_id != ?) LIMIT 1`).get(phone, since, waId || '');
+  if (earlier) return note('skipped', `Süren sohbet: bu kişi son ${hours} saat içinde zaten yazmıştı`);
   const h = new Date().getHours();
   const start = Number(getSetting('auto_reply_hour_start')) || 0;
   const end = Number(getSetting('auto_reply_hour_end')) || 24;
@@ -228,8 +234,8 @@ export function startWorker() {
   db.prepare(`UPDATE messages SET status='pending' WHERE status='sending'`).run();
 
   // Gelen "İPTAL" yanıtlarını engel listesine al
-  wa.events.on('inbound', ({ phone, body }) => {
-    if (!OPTOUT.test(trLower(body))) { maybeAutoReply(phone, body); return; }
+  wa.events.on('inbound', ({ phone, body, waId }) => {
+    if (!OPTOUT.test(trLower(body))) { maybeAutoReply(phone, body, waId); return; }
     db.prepare(`INSERT OR IGNORE INTO blocklist(phone, reason) VALUES(?, 'Misafir İPTAL yazdı')`).run(phone);
     const r = db.prepare(`UPDATE messages SET status='cancelled', error='Alıcı iptal etti'
                           WHERE phone = ? AND status = 'pending' AND campaign_id IS NOT NULL`).run(phone);
