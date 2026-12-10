@@ -121,6 +121,7 @@ function buildClient() {
     try {
       state.counters.message++;
       if (msg.fromMe || !msg.from) return;
+      if (!isRealMessage(msg)) { state.counters.ignored = (state.counters.ignored || 0) + 1; return; } // isim değişikliği vb. bildirim
       const kind = msg.from.endsWith('@c.us') ? 'cus' : msg.from.endsWith('@lid') ? 'lid' : 'other';
       state.counters[kind]++;
       if (kind === 'other') return;                       // grup, yayın, durum vb.
@@ -134,6 +135,7 @@ function buildClient() {
   c.on('message_create', async (msg) => {
     try {
       if (!msg.fromMe || !msg.to || !/@(c\.us|lid)$/.test(msg.to)) return;
+      if (!isRealMessage(msg)) return;
       const phone = await resolvePhone(msg.to);
       if (phone) events.emit('outbound', describeMessage(msg, phone));
     } catch {}
@@ -168,6 +170,19 @@ export async function resolvePhone(wid) {
   return phone;
 }
 
+/**
+ * Gerçek kullanıcı mesajı türleri. İsim/profil fotoğrafı değişikliği, güvenlik kodu değişti,
+ * arama kaydı, silinen mesaj gibi sistem bildirimleri (notification, notification_template,
+ * e2e_notification, gp2, call_log, protocol, revoked …) bu listede olmadığı için yok sayılır.
+ */
+const REAL_TYPES = new Set(['chat', 'image', 'video', 'audio', 'ptt', 'document', 'sticker', 'location', 'vcard', 'multi_vcard',
+  'buttons_response', 'list_response', 'template_button_reply', 'interactive', 'poll_creation', 'product', 'order']);
+export function isRealMessage(msg) {
+  if (!msg || !REAL_TYPES.has(msg.type || 'chat')) return false;
+  if ((msg.type || 'chat') === 'chat' && !String(msg.body || '').trim()) return false;
+  return true;
+}
+
 const MEDIA_TYPES = { image: 'image', video: 'video', audio: 'audio', ptt: 'audio', document: 'document', sticker: 'sticker' };
 /** Gelen/giden WhatsApp mesajını sade bir kayda çevirir. */
 export function describeMessage(msg, phone) {
@@ -191,7 +206,7 @@ export async function fetchHistory(phoneDigits, limit = 50) {
   const chatId = await resolveChatId(phoneDigits);
   const chat = await client.getChatById(chatId);
   const msgs = await chat.fetchMessages({ limit });
-  return msgs.filter((m) => m.type !== 'e2e_notification' && m.type !== 'notification_template').map((m) => describeMessage(m, phoneDigits));
+  return msgs.filter(isRealMessage).map((m) => describeMessage(m, phoneDigits));
 }
 
 /** Son sohbetler (grup hariç) – gelen kutusunu ilk kez doldurmak için. */
@@ -206,6 +221,7 @@ export async function recentChats(limit = 40) {
   for (const c of picked) {
     const phone = await resolvePhone(c.id._serialized);
     if (!phone) continue;
+    if (c.lastMessage && !isRealMessage(c.lastMessage)) continue;   // son hareket yalnızca bildirimse (isim değişikliği vb.) alma
     out.push({
       phone, name: c.name || '', unread: c.unreadCount || 0,
       lastBody: c.lastMessage?.body || '', lastTs: (c.timestamp || 0) * 1000, lastFromMe: !!c.lastMessage?.fromMe,
