@@ -67,6 +67,34 @@ function setState(patch) {
   events.emit('state', { ...state });
 }
 
+function markReady(c, why) {
+  if (c !== client || state.status === 'ready') return;
+  const info = c.info;
+  console.log('[whatsapp] hazır (' + why + ')');
+  setState({
+    status: 'ready',
+    qr: null,
+    error: null,
+    readyAt: Date.now(),
+    me: { number: info?.wid?.user || '', name: info?.pushname || '' },
+  });
+}
+
+/**
+ * Bazı WhatsApp Web sürümlerinde "ready" olayı hiç gelmiyor, ama bağlantı kurulmuş ve mesajlar akıyor.
+ * Durum "Doğrulanıyor"da kaldıysa WhatsApp'a doğrudan bağlı mı diye sorar; bağlıysa hazır işaretler.
+ */
+async function checkConnected(why) {
+  const c = client;
+  if (!c || !['starting', 'authenticating'].includes(state.status)) return false;
+  try {
+    const st = await Promise.race([c.getState(), new Promise((r) => setTimeout(() => r(null), 10000))]);
+    const hasApi = await c.pupPage?.evaluate(() => typeof window.WWebJS !== 'undefined').catch(() => false);
+    if (st === 'CONNECTED' && hasApi) { markReady(c, why); return true; }
+  } catch {}
+  return false;
+}
+
 function buildClient() {
   const puppeteer = {
     headless: true,
@@ -107,19 +135,11 @@ function buildClient() {
     setState({ status: 'error', error: 'Kimlik doğrulama başarısız: ' + msg });
     scheduleRestart(5000);
   });
-  c.on('ready', () => {
-    const info = c.info;
-    setState({
-      status: 'ready',
-      qr: null,
-      error: null,
-      readyAt: Date.now(),
-      me: { number: info?.wid?.user || '', name: info?.pushname || '' },
-    });
-  });
+  c.on('ready', () => markReady(c, 'ready olayı'));
   c.on('message', async (msg) => {
     try {
       state.counters.message++;
+      if (state.status !== 'ready') checkConnected('mesaj geldi');
       if (msg.fromMe || !msg.from) return;
       if (!isRealMessage(msg)) { state.counters.ignored = (state.counters.ignored || 0) + 1; return; } // isim değişikliği vb. bildirim
       const kind = msg.from.endsWith('@c.us') ? 'cus' : msg.from.endsWith('@lid') ? 'lid' : 'other';
@@ -260,7 +280,10 @@ export async function start(force = false) {
 }
 
 // Bekçi: 3 dakikadan uzun süre "starting/authenticating" durumunda kalırsa yeniden başlat
-setInterval(() => {
+setInterval(async () => {
+  if (['starting', 'authenticating'].includes(state.status) && state.startedAt && Date.now() - state.startedAt > 45000) {
+    if (await checkConnected('bekçi kontrolü')) return;
+  }
   if (['starting', 'authenticating'].includes(state.status) && state.startedAt && Date.now() - state.startedAt > 180000) {
     console.warn('[whatsapp] bekçi: takıldı, yeniden başlatılıyor');
     setState({ status: 'error', error: 'WhatsApp Web 3 dakikada yüklenemedi; yeniden deneniyor' });
