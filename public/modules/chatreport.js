@@ -127,7 +127,7 @@ async function page() {
 
     <div class="card cr-card"><div class="card-head"><h3>Tüm sohbetler <span class="muted small">(${d.rows.length})</span></h3><input class="input no-print" id="cr-q" placeholder="İsim, numara veya personel ara" value="${esc(S.q)}" style="max-width:260px"></div>
       <div class="table-wrap" id="cr-table">${tableHtml()}</div>
-      <p class="small muted" style="margin-top:10px">Sonucu değiştirmek için sonuç etiketine tıklayın. <i>oto</i> yazanlar sistemin bağlı rezervasyon, MICE etkinliği ve talep kartından çıkardığı sonuçtur; hiçbir kayıt yoksa ve sohbette 7 gündür hareket yoksa "Boş sohbet" sayılır. Yanıt süresi: müşterinin mesajından personelin ilk yanıtına kadar geçen süre (otomatik yanıt sayılmaz). "Mesai içi" süre ${d.hours.start}:00–${d.hours.end}:00 dışındaki beklemeyi saymaz.</p>
+      <p class="small muted" style="margin-top:10px">Sonucu değiştirmek için sonuç etiketine tıklayın. <i>oto</i> yazanlar sistemin bağlı rezervasyon, MICE etkinliği ve talep kartından çıkardığı sonuçtur; hiçbir kayıt yoksa ve sohbette 7 gündür hareket yoksa "Boş sohbet" sayılır. Yanıt süresi: müşterinin mesajından personelin ilk yanıtına kadar geçen süre (otomatik yanıt sayılmaz). Bizim yanıtımızdan sonra gelen "teşekkürler, tamam, 👍" gibi kapanış mesajları ile kapatılan ya da sonucu işaretlenen sohbetler "yanıt bekliyor" sayılmaz. "Mesai içi" süre ${d.hours.start}:00–${d.hours.end}:00 dışındaki beklemeyi saymaz.</p>
     </div>
   </div>`;
 }

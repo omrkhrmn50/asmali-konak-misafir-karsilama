@@ -26,6 +26,21 @@ export const BUCKETS = [
   ['5 dk içinde', 5], ['5–15 dk', 15], ['15–60 dk', 60], ['1–4 saat', 240], ['4–24 saat', 1440], ['24 saatten uzun', Infinity],
 ];
 
+/**
+ * Kapanış / teşekkür mesajı mı? ("Tamamdır teşekkürler", "ok 👍", "Thank you!", yalnızca emoji veya çıkartma)
+ * Bizim yanıtımızdan sonra gelen böyle bir mesaj yeni bir "yanıt bekleyen tur" başlatmaz.
+ */
+const ACK_WORD = /^(tesekk\w*|tsk\w*|tşk\w*|sagol\w*|sag|ol|olun|eyvallah|tamam\w*|tmm|tm|ok|okey|okay|oki|okk|peki|anladim|anlasildi|oldu|super|harika|mukemmel|guzel|cok|cokk|gercekten|iyi|gunler|aksamlar|geceler|calismalar|gorusmek|gorusuruz|uzere|rica|ederim|ederiz|kolay|gelsin|hayirli|allah|razi|olsun|selametle|thanks?|thank|you|thx|ty|tq|tnx|great|perfect|nice|good|day|night|have|a|alright|cool|wonderful|awesome|appreciated?|danke|schon|schoen|vielen|dank|merci|beaucoup|gracias|grazie|obrigad\w*|spasibo|спасибо|большое|shukran|xie|xiexie|谢谢|감사합니다)$/;
+const fold = (s) => String(s || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ö/g, 'o').replace(/ü/g, 'u');
+export function isAck(m) {
+  if (m.media_type === 'sticker') return true;
+  if (m.media_type) return false;
+  const text = fold(m.body).replace(/[\p{P}\p{S}\p{Extended_Pictographic}\u200d\ufe0f]/gu, ' ').trim();
+  if (!text) return !!String(m.body || '').trim();                 // yalnızca emoji / işaret
+  const words = text.split(/\s+/);
+  return words.length <= 8 && words.every((w) => ACK_WORD.test(w));
+}
+
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const addDays = (d, n) => { const [y, m, day] = String(d).split('-').map(Number); return new Date(Date.UTC(y, m - 1, day + n)).toISOString().slice(0, 10); };
@@ -110,7 +125,7 @@ export function chatReport(q = {}) {
   const args = [fromMs, toMs];
   if (q.group) { convSql += ` AND c.id IN (SELECT conversation_id FROM conversation_groups WHERE group_id = ?)`; args.push(Number(q.group)); }
   const convs = db.prepare(convSql).all(...args);
-  const msgStmt = db.prepare(`SELECT direction, source, ts, user_id FROM chat_messages WHERE conversation_id = ? AND status != 'failed' ORDER BY ts, id`);
+  const msgStmt = db.prepare(`SELECT direction, source, ts, user_id, body, media_type FROM chat_messages WHERE conversation_id = ? AND status != 'failed' ORDER BY ts, id`);
 
   const rows = [];
   for (const c of convs) {
@@ -119,17 +134,18 @@ export function chatReport(q = {}) {
     const initiator = msgs[0].direction === 'in' ? 'customer' : 'us';
     let waiting = null, firstRt = null, firstRtBiz = null, firstResponder = null;
     const rts = [], rtsBiz = [], turns = [];
-    let inCount = 0, outCount = 0, autoCount = 0, unanswered = null, firstInTs = null;
+    let inCount = 0, outCount = 0, autoCount = 0, unanswered = null, firstInTs = null, hadOut = false;
     const responders = new Map();
     for (const m of msgs) {
       const inPeriod = m.ts >= fromMs && m.ts < toMs;
       if (m.direction === 'in') {
         if (inPeriod) inCount++;
         if (firstInTs == null) firstInTs = m.ts;
-        if (waiting == null) waiting = m.ts;
+        if (waiting == null && !(hadOut && isAck(m))) waiting = m.ts;   // "teşekkürler" yeni tur açmaz
         continue;
       }
       if (AUTO_SOURCES.has(m.source)) { if (inPeriod) autoCount++; continue; }
+      hadOut = true;
       if (inPeriod) outCount++;
       const who = m.source === 'phone' ? 'phone' : (m.user_id || 'panel');
       if (waiting != null) {
@@ -143,7 +159,8 @@ export function chatReport(q = {}) {
         waiting = null;
       }
     }
-    if (waiting != null && waiting >= fromMs && waiting < toMs) unanswered = waiting;
+    // Kapatılmış ya da sonucu elle işaretlenmiş sohbet "yanıt bekliyor" sayılmaz
+    if (waiting != null && waiting >= fromMs && waiting < toMs && c.status !== 'closed' && !c.outcome) unanswered = waiting;
     if (inCount === 0 && outCount === 0 && autoCount === 0) continue;
 
     const out = outcomeOf(c, ctx);
