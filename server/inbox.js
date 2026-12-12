@@ -130,15 +130,15 @@ export function recordQueueFailed(m) {
 }
 
 /** Panelden yazılan mesaj: kuyruğa (öncelikli) alınır, sohbette "bekliyor" görünür. */
-export function sendFromPanel(conv, body, source = 'chat') {
+export function sendFromPanel(conv, body, source = 'chat', userId = null) {
   const text = String(body || '').trim();
   if (!text) throw new Error('Mesaj boş olamaz');
   if (isBlocked(conv.phone)) throw new Error('Bu numara engel listesinde');
   const r = db.prepare('INSERT INTO messages(guest_id, phone, step_index, body, scheduled_at, source) VALUES(NULL, ?, 0, ?, ?, ?)')
     .run(conv.phone, text, Date.now(), source);
   const ts = Date.now();
-  db.prepare(`INSERT INTO chat_messages(conversation_id, phone, direction, body, queue_id, source, status, ts) VALUES(?, ?, 'out', ?, ?, ?, 'pending', ?)`)
-    .run(conv.id, conv.phone, text, r.lastInsertRowid, source, ts);
+  db.prepare(`INSERT INTO chat_messages(conversation_id, phone, direction, body, queue_id, source, status, ts, user_id) VALUES(?, ?, 'out', ?, ?, ?, 'pending', ?, ?)`)
+    .run(conv.id, conv.phone, text, r.lastInsertRowid, source, ts, userId || null);
   upsertConversation(conv.phone, { body: text, dir: 'out', ts });
   wa.events.emit('message', { status: 'queued' });
   emit(conv, { direction: 'out', status: 'pending' });
@@ -244,7 +244,7 @@ export function registerRoutes(app) {
         body = JSON.parse(t.steps).map((s) => s.body).join('\n\n');
       }
       body = body.replace(/\{\{\s*otel\s*\}\}/g, getSetting('hotel_name'));
-      res.json(sendFromPanel(conv, body, 'chat'));
+      res.json(sendFromPanel(conv, body, 'chat', req.user?.id));
     } catch (e) { res.status(400).json({ error: e.message }); }
   });
 

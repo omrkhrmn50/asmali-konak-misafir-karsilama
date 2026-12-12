@@ -180,7 +180,7 @@ export function registerRoutes(app) {
       if (!conv) throw new Error('Teklif göndermek için telefon numarası gerekli');
       if (!fresh.conversation_id) db.prepare(`UPDATE leads SET conversation_id = ? WHERE id = ?`).run(conv.id, fresh.id);
       db.prepare(`UPDATE conversations SET lead_id = COALESCE(lead_id, ?) WHERE id = ?`).run(fresh.id, conv.id);
-      sendFromPanel(conv, text, 'chat');
+      sendFromPanel(conv, text, 'chat', req.user?.id);
       db.prepare(`UPDATE leads SET offer_text = ?, stage = CASE WHEN stage = 'new' THEN 'offered' ELSE stage END, updated_at = datetime('now','localtime') WHERE id = ?`).run(text, fresh.id);
       addEvent(fresh.id, 'offer_sent', `Teklif WhatsApp'tan gönderildi${fresh.offer_amount != null ? ` · ${money(fresh.offer_amount, fresh.currency)}` : ''}`, req.user?.id);
       const out = getLead(fresh.id); emit(out, { offer_sent: true });

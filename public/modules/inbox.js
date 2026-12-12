@@ -82,6 +82,7 @@ function threadHtml() {
       </div>
       <div class="actions">
         ${c.lead_id ? `<a class="btn btn-sm" href="#leads/${c.lead_id}">${badge(STAGE[c.lead_stage]?.[1] || 'pending', STAGE[c.lead_stage]?.[0] || 'Talep')}</a>` : `<button class="btn btn-sm btn-primary" data-act="ib-lead" data-id="${c.id}">${I.plus} Talep oluştur</button>`}
+        ${S.outcome ? `<button class="o-btn" data-act="ib-outcome" data-id="${c.id}" title="Sohbet sonucu · ${esc(S.outcome.via)} — değiştirmek için tıklayın"><span class="o-badge o-${{ sold: 'sold', negotiation: 'neg', open: 'open', lost: 'lost', empty: 'empty', other: 'other' }[S.outcome.key]}">${esc({ sold: 'Satış', negotiation: 'Görüşülüyor', open: 'Sonuç: —', lost: 'Kayıp', empty: 'Boş', other: 'Satış dışı' }[S.outcome.key] || '')}${S.outcome.manual ? '' : ' <i>oto</i>'}</span></button>` : ''}
         ${state.user?.role !== 'reception' ? `<a class="btn btn-sm btn-ghost" href="#mice/new?conv=${c.id}" title="Bu sohbetten MICE / etkinlik dosyası aç">🏛️ Etkinlik</a>` : ''}
         <button class="btn btn-sm btn-ghost" data-act="ib-history" data-id="${c.id}" title="Son 60 mesajı WhatsApp'tan çek">${I.refresh} Geçmiş</button>
         ${c.status === 'open' ? `<button class="btn btn-sm btn-ghost" data-act="ib-close" data-id="${c.id}">Kapat</button>` : `<button class="btn btn-sm" data-act="ib-reopen" data-id="${c.id}">Yeniden aç</button>`}
@@ -152,7 +153,7 @@ function bindDrag() {
 
 async function openConv(id) {
   S.cur = Number(id);
-  S.conv = await api(`/conversations/${id}`);
+  [S.conv, S.outcome] = await Promise.all([api(`/conversations/${id}`), api(`/conversations/${id}/outcome`).catch(() => null)]);
   const t = $('#ib-thread'); if (!t) return;
   const prevText = $('#ib-text')?.value || '';
   t.innerHTML = threadHtml();
@@ -260,6 +261,7 @@ registerModule({
       toast('Grup oluşturuldu; sohbetleri sürükleyip bırakın', 'ok'); await loadGroups(); hooks.navigate();
     },
     'ib-group': async (el) => { S.group = Number(el.dataset.v) || 0; history.replaceState(null, '', '#inbox' + (S.group ? '?g=' + S.group : '')); hooks.navigate(); },
+    'ib-outcome': async (_el, id) => { const m = await import('./chatreport.js'); m.outcomeModal(id, () => openConv(id)); },
     'ib-groups': (_el) => pickGroups(S.conv, async () => { await loadGroups(); await openConv(S.cur); await refreshList(); }),
   },
   onEvent(type, d) {

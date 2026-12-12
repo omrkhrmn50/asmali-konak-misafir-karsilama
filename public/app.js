@@ -7,6 +7,7 @@ import './modules/leads.js';
 import './modules/rooms.js';
 import './modules/mice.js';
 import './modules/admin.js';
+import './modules/chatreport.js';
 
 // ───────────────────────── WhatsApp durumu ─────────────────────────
 const WA_LABEL = {

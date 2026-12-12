@@ -13,6 +13,7 @@ import * as leads from './leads.js';
 import * as rooms from './rooms.js';
 import * as users from './users.js';
 import * as reports from './reports.js';
+import * as chatReport from './chatreport.js';
 import * as elektraweb from './elektraweb.js';
 import * as groups from './groups.js';
 import * as mice from './mice.js';
@@ -94,6 +95,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api', auth);
 users.registerRoutes(app);
 reports.registerRoutes(app);
+chatReport.registerRoutes(app);
 elektraweb.registerRoutes(app);
 groups.registerRoutes(app);
 mice.registerRoutes(app);

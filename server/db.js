@@ -101,6 +101,7 @@ for (const sql of [
 ]) { try { db.exec(sql); } catch {} }
 db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_campaign ON messages(campaign_id)`);
 
+
 // ---------- Rezervasyon & Satış modülü ----------
 db.exec(`
   CREATE TABLE IF NOT EXISTS conversations (
@@ -229,6 +230,17 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
   );
 `);
+// Sohbet sonucu (Satış raporu) ve yanıtı yazan kullanıcı
+for (const sql of [
+  `ALTER TABLE conversations ADD COLUMN outcome TEXT NOT NULL DEFAULT ''`,        // '' (otomatik) | sold | lost | negotiation | empty | other
+  `ALTER TABLE conversations ADD COLUMN outcome_reason TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE conversations ADD COLUMN outcome_amount REAL`,
+  `ALTER TABLE conversations ADD COLUMN outcome_currency TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE conversations ADD COLUMN outcome_at TEXT`,
+  `ALTER TABLE conversations ADD COLUMN outcome_by INTEGER`,
+  `ALTER TABLE chat_messages ADD COLUMN user_id INTEGER`,
+]) { try { db.exec(sql); } catch {} }
+db.exec(`CREATE INDEX IF NOT EXISTS idx_chat_ts ON chat_messages(ts)`);
 
 // ---------- Settings ----------
 const DEFAULT_SETTINGS = {

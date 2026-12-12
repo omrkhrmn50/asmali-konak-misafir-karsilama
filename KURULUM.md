@@ -186,6 +186,17 @@ Teknik: `server/elektraweb.js`, belge https://agency.docs.bookingapi.elektraweb.
 Dönem seçin (bu ay, son 30/90 gün, yıl, özel): yeni talep, teklif, onay, kayıp, dönüşüm, onaylı tutar; yeni sohbet, gelen/giden mesaj,
 **ilk yanıt süresi**; rezervasyon sayısı/tutarı, oda tipine göre dağılım, 30 günlük doluluk; talep kaynağı, kaybedilme nedenleri, kullanıcı performansı.
 
+### Sohbet Raporu (yanıt süresi ve sohbet sonucu)
+Yönetim → **Sohbet Raporu**. Dönem, personel, sonuç ve grup filtresi; **🖨️ Yazdır / PDF** (A4 yatay) ve **Excel (CSV)** çıktısı.
+- **Yanıt hızı**: ortalama ve medyan ilk yanıt, mesai içi ilk yanıt (mesai dışı bekleme sayılmaz), 15 dk / 1 saat içinde yanıt oranı,
+  yanıt bekleyen sohbetler, ilk yanıt süresi dağılımı, saatlere göre gelen talep ve yanıt hızı. Otomatik yanıt, karşılama ve toplu mesaj yanıt sayılmaz.
+- **Sonuç**: her sohbet *Satış yapıldı · Teklif/görüşme sürüyor · Yeni/devam ediyor · Satış olmadı · Boş sohbet · Satış dışı* olarak sınıflanır;
+  satış sayısı ve cirosu, dönüşüm oranı, kazanma oranı, boş sohbet oranı, satış olmama nedenleri.
+- Sonuç **otomatik** belirlenir (bağlı rezervasyon → satış; MICE Kesin/Gerçekleşti → satış; talep Onaylı/Kayıp/Teklif; hiçbiri yoksa ve 7 gündür hareket yoksa → boş sohbet).
+  Personel isterse Gelen Kutusu'nda sohbet başlığındaki sonuç etiketine ya da rapordaki etikete tıklayıp **elle** seçer (satışta tutar, kayıpta neden girilir).
+- **Personel performansı**: sohbet, yanıt sayısı, ortalama/medyan yanıt, satış/kayıp/boş, dönüşüm, ciro. Panelden yazılan her mesajın kimin yazdığı bu sürümden itibaren kaydedilir;
+  telefondaki WhatsApp'tan yazılanlar "Telefon (WhatsApp)" olarak görünür.
+
 ## Paneli masaüstü uygulaması olarak kurma (PWA)
 
 Sunucu ilk açılışta kendi güvenlik sertifikasını üretir (`data\https`, OpenSSL: Git for Windows ile gelir) ve **3443** portunda

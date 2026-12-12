@@ -405,7 +405,7 @@ export function registerRoutes(app) {
         `• *Toplam: ${money(t.total, e.currency)}*`, ...(e.option_until ? [`• Opsiyon tarihi: ${fmtD(e.option_until)}`] : []), '',
         'Detaylı teklif dosyamızı e-posta ile de iletebiliriz. Sorularınız için bu hattan bize ulaşabilirsiniz.',
       ].join('\n');
-      sendFromPanel(conv, text, 'chat');
+      sendFromPanel(conv, text, 'chat', req.user?.id);
       if (e.status === 'inquiry') db.prepare(`UPDATE mice_events SET status = 'proposal' WHERE id = ?`).run(e.id);
       log(e.id, 'offer_sent', `Teklif özeti WhatsApp'tan gönderildi · ${money(t.total, e.currency)}`, req.user?.id); emit(e.id);
       res.json({ ok: true, text });

@@ -115,6 +115,13 @@ WhatsApp numarasından gider. Kaynak kod özel bir GitHub deposunda; sunucu 10 d
 - **Masaüstü PWA**: sunucu kendi HTTPS sertifikasını üretir (3443), bilgisayarlar `masaustu-kur.bat` ile bir kez güvenir ve paneli uygulama olarak kurar.
 - Not: Mac'teki ana klasörde 5 Aralık tarihli, GitHub'a gönderilmemiş görev/işlem kaydı çalışması duruyor; yeni stil dosyası paneli bozduğu için yayına alınmadı.
 
+### 10–12 Aralık — Bildirim filtresi, WhatsApp hazır düzeltmesi, Sohbet Raporu
+- İsim/profil değişikliği, güvenlik kodu, arama kaydı gibi WhatsApp bildirimleri artık mesaj sayılmıyor, otomatik yanıt tetiklemiyor.
+- WhatsApp Web "ready" olayını vermediğinde panel "Doğrulanıyor"da takılıp kuyruğu göndermiyordu; bağlantı doğrudan sorgulanıp hazır işaretleniyor.
+- **Sohbet Raporu**: sohbet bazında ilk/ortalama yanıt süresi (mesai içi dahil), sohbet sonucu (satış / görüşme / kayıp / boş / satış dışı; otomatik + elle),
+  personel performansı, saatlik yoğunluk, yazdırma (PDF) ve CSV. Panelden gönderilen mesajlarda gönderen kullanıcı kaydediliyor.
+- Klasörler taşındı: çalışma kopyaları artık `/Volumes/Adsız/01 Proje Arşivi/misafir-karsilama(-satis)`.
+
 ## 5. Sunucuda işletim
 
 - Sistem Windows açılışında arka planda başlar (`servis-kur.bat` ile kurulu).
