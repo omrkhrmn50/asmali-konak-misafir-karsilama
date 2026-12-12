@@ -231,6 +231,14 @@ export async function fetchHistory(phoneDigits, limit = 50) {
   return msgs.filter(isRealMessage).map((m) => describeMessage(m, phoneDigits));
 }
 
+/** Gelen mesajın sohbetinde, bu mesaj dışında daha önceki gerçek mesaj sayısı (0 = ilk kez yazıyor). */
+export async function priorMessages(msg, waId) {
+  if (!msg?.getChat) return 0;
+  const chat = await Promise.race([msg.getChat(), new Promise((_, rej) => setTimeout(() => rej(new Error('zaman aşımı')), 15000))]);
+  const list = await Promise.race([chat.fetchMessages({ limit: 20 }), new Promise((_, rej) => setTimeout(() => rej(new Error('zaman aşımı')), 15000))]);
+  return list.filter((m) => isRealMessage(m) && m.id?._serialized !== waId && (m.timestamp || 0) <= (msg.timestamp || Infinity)).length;
+}
+
 /** Son sohbetler (grup hariç) – gelen kutusunu ilk kez doldurmak için. */
 export async function recentChats(limit = 40) {
   if (!isReady()) throw new Error('WhatsApp bağlı değil');

@@ -274,7 +274,7 @@ const pages = {
             <button type="button" class="switch ${s.typing_simulation === '1' ? 'on' : ''}" id="typing-switch"></button>
           </div>
           <div class="card-head" style="margin-top:26px"><h2>Otomatik Yanıt</h2></div>
-          <p class="muted small" style="margin-bottom:14px">Otomatik yanıt yalnızca <b>müşteri konuşmayı kendisi başlattığında</b> gider: mesai içinde “karşılama”, dışında “mesai dışı” şablonu. Son ${esc(s.auto_reply_cooldown_hours || 24)} saat içinde bizim yazdığımız (panelden, telefondan, karşılama veya kampanya) ya da zaten yazışılan kişilere otomatik mesaj gitmez.</p>
+          <p class="muted small" style="margin-bottom:14px">Otomatik yanıt yalnızca <b>bize ilk kez yazan yeni kişilere</b> gider: mesai içinde “karşılama”, dışında “mesai dışı” şablonu. Daha önce yazıştığımız (panelden, telefondan, karşılama veya kampanya; WhatsApp geçmişi dahil) ve kayıtlı misafirlere otomatik mesaj gitmez.</p>
           ${(() => { try { const l = JSON.parse(s.auto_reply_last || ''); return `<div class="small" style="margin:-6px 0 12px;padding:10px 12px;border-radius:10px;background:var(--surface-2)"><b>Son gelen mesaj:</b> ${esc(fmtPhone(l.phone))} · ${esc(fmtDT(l.at.replace('T', ' ')))} · “${esc(l.body)}”<br>${l.decision === 'sent' ? '<span style="color:var(--green)">Otomatik yanıt gönderildi</span>' : '<span style="color:var(--orange)">Yanıt verilmedi</span>'}: ${esc(l.reason || '')}</div>`; } catch { return ''; } })()}
           <div class="switch-row" style="padding-top:0">
             <div><b>Otomatik yanıt</b><span>Kapalıyken hızlı yanıtlar yalnızca elle gönderilir.</span></div>
@@ -285,7 +285,7 @@ const pages = {
             <div class="field"><label>Mesai bitişi (saat)</label><input class="input" type="number" min="1" max="24" name="auto_reply_hour_end" value="${esc(s.auto_reply_hour_end)}"></div>
             <div class="field"><label>Mesai içi yanıt</label><select class="input" name="auto_reply_template_id">${replyOptions(s.auto_reply_template_id)}</select></div>
             <div class="field"><label>Mesai dışı yanıt</label><select class="input" name="auto_reply_afterhours_template_id">${replyOptions(s.auto_reply_afterhours_template_id)}</select></div>
-            <div class="field"><label>Aynı numaraya en az (saat)</label><input class="input" type="number" min="1" name="auto_reply_cooldown_hours" value="${esc(s.auto_reply_cooldown_hours)}"></div>
+            
           </div>
           <div class="actions" style="margin-top:18px"><button class="btn btn-primary" type="submit">Kaydet</button></div>
         </form>

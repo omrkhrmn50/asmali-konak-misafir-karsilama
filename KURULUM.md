@@ -104,8 +104,8 @@ transfer/balon, acente, organizasyon, resepsiyon yönlendirme, değişiklik/ipta
 
 **Otomatik yanıt** (Ayarlar → Otomatik Yanıt, varsayılan **kapalı**): açıldığında bu hatta yazan yeni kişilere ilk mesajlarında
 mesai içinde (09–18) "Otomatik karşılama mesajı", mesai dışında "Mesai dışı otomatik yanıt" şablonu gönderilir.
-Son 24 saat içinde mesaj gönderdiğimiz numaralara (karşılama yapılan misafirler, kampanya alıcıları, yanıt verilenler)
-tekrar otomatik yanıt gitmez; "İPTAL" yazanlar yine engel listesine alınır.
+Yalnızca bize **ilk kez yazan** kişilere gider: daha önce yazıştığımız (panelden, telefondan, karşılama veya kampanya;
+WhatsApp'taki eski sohbet geçmişi dahil) ve kayıtlı misafirlere hiçbir zaman otomatik yanıt gitmez; "İPTAL" yazanlar yine engel listesine alınır.
 Açmadan önce şablonlardaki resepsiyon numarasının doğru olduğunu teyit edin.
 
 ### Yabancı misafirler (ülke kodları)
