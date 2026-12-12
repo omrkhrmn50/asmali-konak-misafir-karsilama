@@ -89,7 +89,7 @@ app.get('/api/health', (_req, res) => {
              // izleme için kişisel veri içermeyen tanılama: son gelen mesaj zamanı ve son otomatik yanıt kararı
              last_inbound_at: db.prepare(`SELECT MAX(created_at) t FROM chat_messages WHERE direction = 'in'`).get().t,
              auto_reply: (() => { try { const l = JSON.parse(getSetting('auto_reply_last') || ''); return { at: l.at, decision: l.decision, reason: l.reason }; } catch { return null; } })(),
-             auto_reply_on: getSetting('auto_reply') === '1', wa_events: wa.state.counters });
+             auto_reply_on: getSetting('auto_reply') === '1', wa_events: wa.state.counters, wa_ready_via: wa.state.readyVia || null });
 });
 
 app.use('/api', auth);

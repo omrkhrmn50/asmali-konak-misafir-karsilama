@@ -73,6 +73,7 @@ function markReady(c, why) {
   console.log('[whatsapp] hazır (' + why + ')');
   setState({
     status: 'ready',
+    readyVia: why,
     qr: null,
     error: null,
     readyAt: Date.now(),
@@ -90,7 +91,8 @@ async function checkConnected(why) {
   try {
     const st = await Promise.race([c.getState(), new Promise((r) => setTimeout(() => r(null), 10000))]);
     const hasApi = await c.pupPage?.evaluate(() => typeof window.WWebJS !== 'undefined').catch(() => false);
-    if (st === 'CONNECTED' && hasApi) { markReady(c, why); return true; }
+    // c.info, kütüphane mesaj dinleyicilerini kurmaya geçtiğinde atanır; o yoksa hazır deme (mesajlar gelmez), bekçi yeniden başlatsın
+    if (st === 'CONNECTED' && hasApi && c.info) { markReady(c, why); return true; }
   } catch {}
   return false;
 }
