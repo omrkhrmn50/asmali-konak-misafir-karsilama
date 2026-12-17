@@ -239,6 +239,7 @@ for (const sql of [
   `ALTER TABLE conversations ADD COLUMN outcome_at TEXT`,
   `ALTER TABLE conversations ADD COLUMN outcome_by INTEGER`,
   `ALTER TABLE chat_messages ADD COLUMN user_id INTEGER`,
+  `ALTER TABLE conversations ADD COLUMN staff INTEGER NOT NULL DEFAULT 0`,   // personel sohbeti: 0 otomatik (ad eşleşmesi), 1 evet, -1 hayır (staff.js)
 ]) { try { db.exec(sql); } catch {} }
 db.exec(`CREATE INDEX IF NOT EXISTS idx_chat_ts ON chat_messages(ts)`);
 

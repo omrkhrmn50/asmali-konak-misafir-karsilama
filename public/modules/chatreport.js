@@ -136,8 +136,11 @@ async function page() {
 
     <div class="card cr-card"><div class="card-head"><h3>Tüm sohbetler <span class="muted small">(${d.rows.length})</span></h3><input class="input no-print" id="cr-q" placeholder="İsim, numara veya personel ara" value="${esc(S.q)}" style="max-width:260px"></div>
       <div class="table-wrap" id="cr-table">${tableHtml()}</div>
-      <p class="small muted" style="margin-top:10px">Sonucu değiştirmek için sonuç etiketine tıklayın. <i>YZ</i> yazanlar yapay zekânın sohbeti okuyarak verdiği sonuçtur; <i>oto</i> yazanlar sistemin bağlı rezervasyon, MICE etkinliği ve talep kartından çıkardığı sonuçtur; hiçbir kayıt yoksa ve sohbette 7 gündür hareket yoksa "Boş sohbet" sayılır. Yanıt süresi: müşterinin mesajından personelin ilk yanıtına kadar geçen süre (otomatik yanıt sayılmaz). Yapay zekâ, müşterinin yanıt gerektirmeyen mesajlarını (teşekkür, onay, bilgi verme) ve sohbetin bitip bitmediğini belirler; bu mesajlar yanıt süresine girmez. Yapay zekâ analizi olmayan sohbetlerde "teşekkürler, tamam, 👍" gibi kapanış mesajları ile kapatılan ya da sonucu işaretlenen sohbetler "yanıt bekliyor" sayılmaz. "Mesai içi" süre ${d.hours.start}:00–${d.hours.end}:00 dışındaki beklemeyi saymaz.</p>
+      <p class="small muted" style="margin-top:10px">Sonucu değiştirmek için sonuç etiketine tıklayın. <i>YZ</i> yazanlar yapay zekânın sohbeti okuyarak verdiği sonuçtur; <i>oto</i> yazanlar sistemin bağlı rezervasyon, MICE etkinliği ve talep kartından çıkardığı sonuçtur; hiçbir kayıt yoksa ve sohbette 7 gündür hareket yoksa "Boş sohbet" sayılır. Yanıt süresi: müşterinin mesajından personelin ilk yanıtına kadar geçen süre (otomatik yanıt sayılmaz). Yapay zekâ, müşterinin yanıt gerektirmeyen mesajlarını (teşekkür, onay, bilgi verme) ve sohbetin bitip bitmediğini belirler; bu mesajlar yanıt süresine girmez. Yapay zekâ analizi olmayan sohbetlerde "teşekkürler, tamam, 👍" gibi kapanış mesajları ile kapatılan ya da sonucu işaretlenen sohbetler "yanıt bekliyor" sayılmaz. "Mesai içi" süre ${d.hours.start}:00–${d.hours.end}:00 dışındaki beklemeyi saymaz. Bir sohbet personelin kendi numarasından yazılmışsa sonuç etiketine tıklayıp "Personel — rapora alma" seçin.</p>
     </div>
+    ${d.staff_excluded?.length ? `<div class="card cr-card no-print"><div class="card-head"><h3>Rapora alınmayan personel sohbetleri <span class="muted small">(${d.staff_excluded.length})</span></h3></div>
+      <p class="small muted" style="margin:0 0 8px">Personelin kendi numarasından yazdığı sohbetler yanıt süresine, sonuçlara ve yapay zekâ analizine girmez. Adı bir panel kullanıcısının ad-soyadıyla aynı olan sohbetler otomatik ayrılır.</p>
+      <div class="cr-staff">${d.staff_excluded.map((x) => `<span class="chip">👤 ${esc(x.name || fmtPhone(x.phone))} <span class="muted small">${x.via === 'auto' ? 'otomatik' : 'elle'}</span> <button class="btn btn-sm btn-ghost" data-act="cr-staff-undo" data-id="${x.id}">Rapora geri al</button></span>`).join(' ')}</div></div>` : ''}
   </div>`;
 }
 
@@ -150,7 +153,12 @@ export async function outcomeModal(convId, onDone) {
     <p class="small muted" style="margin:4px 0 12px">Şu an: ${outBadge(cur.key, cur.manual)} <span class="muted">· ${esc(cur.via)}</span></p>
     <div class="o-pick">${['', 'sold', 'negotiation', 'lost', 'empty', 'other'].map((k) => `<label class="o-opt ${sel === k ? 'on' : ''}"><input type="radio" name="o" value="${k}" ${sel === k ? 'checked' : ''}><span class="o-dot" style="background:${k ? OUT[k].color : 'transparent'};${k ? '' : 'border:2px dashed var(--line)'}"></span><span><b>${k ? esc(OUT[k].label) : 'Otomatik'}</b><em>${k ? { sold: 'Rezervasyon / satış gerçekleşti', negotiation: 'Teklif verildi, cevap bekleniyor', lost: 'Görüşüldü ama satış olmadı', empty: 'Sadece soru sordu, iletişim sürmedi', other: 'Mevcut misafir, tedarikçi, iş başvurusu… (dönüşüme katılmaz)' }[k] : 'Rezervasyon, talep ve MICE kaydına göre sistem belirlesin'}</em></span></label>`).join('')}</div>
     <div id="o-extra"></div>
+    <p class="small muted" style="margin:14px 0 0">${cur.staff ? `👤 Bu sohbet <b>personel</b> sohbeti sayılıyor${cur.staff === 'auto' ? ' (adı bir kullanıcıyla eşleşiyor)' : ''}; rapora ve yapay zekâ analizine alınmıyor. <button type="button" class="btn btn-sm btn-ghost" data-staff="-1">Personel değil</button>` : `Bu kişi otel personeliyse: <button type="button" class="btn btn-sm btn-ghost" data-staff="1">👤 Personel — rapora alma</button>`}</p>
     <div class="actions"><button class="btn" data-x="0">Vazgeç</button><button class="btn btn-primary" data-x="1">Kaydet</button></div></div></div>`;
+  root.querySelectorAll('[data-staff]').forEach((b) => b.onclick = async () => {
+    try { await api(`/conversations/${convId}/staff`, { method: 'PUT', body: { staff: Number(b.dataset.staff) } }); root.innerHTML = ''; toast(b.dataset.staff === '1' ? 'Personel olarak işaretlendi; rapora alınmayacak' : 'Personel işareti kaldırıldı', 'ok'); onDone?.(); }
+    catch (e) { toast(e.message, 'err'); }
+  });
   const extra = () => {
     const k = root.querySelector('input[name=o]:checked')?.value || '';
     root.querySelectorAll('.o-opt').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
@@ -219,6 +227,7 @@ registerModule({
     'cr-filter-outcome': (el) => { S.outcome = S.outcome === el.dataset.k ? '' : el.dataset.k; reload(); },
     'cr-sort': (el) => { const k = el.dataset.k; if (S.sort === k) S.dir = -S.dir; else { S.sort = k; S.dir = ['name', 'owner_name'].includes(k) ? 1 : -1; } $('#cr-table').innerHTML = tableHtml(); },
     'cr-outcome': (_el, id) => outcomeModal(id, reload),
+    'cr-staff-undo': async (_el, id) => { try { await api(`/conversations/${id}/staff`, { method: 'PUT', body: { staff: -1 } }); toast('Sohbet yeniden rapora alındı', 'ok'); reload(); } catch (e) { toast(e.message, 'err'); } },
     'cr-print': () => window.print(),
     'cr-ai-run': async (el) => {
       el.disabled = true;

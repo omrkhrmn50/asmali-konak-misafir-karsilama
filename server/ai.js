@@ -13,6 +13,7 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { db, getSetting, setSetting } from './db.js';
+import { staffMatcher } from './staff.js';
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS conversation_ai (
@@ -298,12 +299,13 @@ async function run() {
 
 /** Analizi eksik ya da eskimiş (yeni mesaj gelmiş) sohbetler. */
 function staleConversations({ fromMs = Date.now() - 90 * 86400e3, toMs = Date.now() + 86400e3, force = false, limit = 500 } = {}) {
+  const isStaff = staffMatcher();   // personel sohbetleri analiz edilmez
   return db.prepare(`
-    SELECT c.id FROM conversations c
+    SELECT c.id, c.name, c.staff FROM conversations c
     JOIN (SELECT conversation_id, MAX(id) mid, MAX(ts) mts FROM chat_messages GROUP BY conversation_id) m ON m.conversation_id = c.id
     LEFT JOIN conversation_ai a ON a.conversation_id = c.id
     WHERE m.mts >= ? AND m.mts < ? AND m.mts < ? AND (? = 1 OR a.conversation_id IS NULL OR a.last_msg_id < m.mid)
-    ORDER BY m.mts DESC LIMIT ?`).all(fromMs, toMs, Date.now() - QUIET_MS, force ? 1 : 0, limit).map((r) => r.id);
+    ORDER BY m.mts DESC LIMIT ?`).all(fromMs, toMs, Date.now() - QUIET_MS, force ? 1 : 0, limit).filter((r) => !isStaff(r)).map((r) => r.id);
 }
 
 export function startAi() {

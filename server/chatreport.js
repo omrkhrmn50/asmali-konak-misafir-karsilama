@@ -14,6 +14,7 @@
 import { db, getSetting } from './db.js';
 import { totals as miceTotals } from './mice.js';
 import { aiMap, TOPICS } from './ai.js';
+import { staffMatcher } from './staff.js';
 
 export const OUTCOMES = {
   sold: 'Satış yapıldı',
@@ -135,8 +136,12 @@ export function chatReport(q = {}) {
   const convs = db.prepare(convSql).all(...args);
   const msgStmt = db.prepare(`SELECT id, direction, source, ts, user_id, body, media_type FROM chat_messages WHERE conversation_id = ? AND status != 'failed' ORDER BY ts, id`);
 
-  const rows = [];
+  const rows = [], staffExcluded = [];
+  const isStaff = staffMatcher();
   for (const c of convs) {
+    // Personelin kendi numarasından yazdığı sohbetler rapora alınmaz
+    const st = isStaff(c);
+    if (st) { staffExcluded.push({ id: c.id, name: c.name || '', phone: c.phone, via: st }); continue; }
     const msgs = msgStmt.all(c.id);
     if (!msgs.length) continue;
     const initiator = msgs[0].direction === 'in' ? 'customer' : 'us';
@@ -272,6 +277,7 @@ export function chatReport(q = {}) {
     byOutcome, buckets, byHour, staff: staffList, byTopic, sentiment,
     ai: { analyzed: list.filter((r) => r.ai_summary).length, fresh: list.filter((r) => r.ai_fresh).length },
     lostReasons: Object.entries(lostReasons).map(([reason, n]) => ({ reason, n })).sort((a, b) => b.n - a.n),
+    staff_excluded: staffExcluded,
     rows: list.map(({ _turns, ...r }) => r).sort((a, b) => (b.last_at || 0) - (a.last_at || 0)),
     outcomes: OUTCOMES,
   };
@@ -308,6 +314,13 @@ export function registerRoutes(app) {
     res.json(conversationOutcome(Number(req.params.id)));
   });
   app.get('/api/conversations/:id/outcome', (req, res) => res.json(conversationOutcome(Number(req.params.id))));
+  // Personel sohbeti işareti: 1 = personel (rapora alma), -1 = personel değil, 0 = otomatik (ad eşleşmesi)
+  app.put('/api/conversations/:id/staff', (req, res) => {
+    const v = Number(req.body?.staff);
+    if (![1, 0, -1].includes(v)) return res.status(400).json({ error: 'Geçersiz değer' });
+    db.prepare(`UPDATE conversations SET staff = ? WHERE id = ?`).run(v, req.params.id);
+    res.json({ ok: true, staff: v });
+  });
 }
 
 /** Tek sohbet için sonuç (gelen kutusu başlığında gösterilir). */
@@ -315,5 +328,5 @@ export function conversationOutcome(id) {
   const c = db.prepare(`SELECT c.*, (SELECT MAX(ts) FROM chat_messages m WHERE m.conversation_id = c.id) last_ts FROM conversations c WHERE c.id = ?`).get(id);
   if (!c) return null;
   const o = outcomeOf(c, loadContext());
-  return { key: o.key, label: OUTCOMES[o.key], manual: !!o.manual, reason: o.reason || '', amount: o.amount ?? null, currency: o.currency, via: o.via || '' };
+  return { key: o.key, label: OUTCOMES[o.key], manual: !!o.manual, reason: o.reason || '', amount: o.amount ?? null, currency: o.currency, via: o.via || '', staff: staffMatcher()(c) || false };
 }
