@@ -34,12 +34,26 @@ db.exec(`
   );
 `);
 
+/**
+ * İki sağlayıcı desteklenir; hangisi olduğu API anahtarının önekinden anlaşılır:
+ *  - Anthropic (Claude): sk-ant-…  → api.anthropic.com, yapılandırılmış (JSON şemalı) çıktı
+ *  - EVREN LLM (yurt içi, açık modeller): evren_llm_… → evren-llmapi.ssyz.org.tr, Anthropic uyumlu /v1/messages ucu;
+ *    şema desteği olmadığından JSON istemle istenir ve yanıttan ayıklanır. Fiyatlar CR (EVREN kredisi), yoğun saatte ×2.
+ */
+export const PROVIDERS = {
+  anthropic: { label: 'Anthropic (Claude)', unit: '$', default: 'claude-opus-5-5' },
+  evren: { label: 'EVREN LLM (yurt içi)', unit: 'CR', default: 'glm-5.3', baseURL: 'https://evren-llmapi.ssyz.org.tr' },
+};
 export const MODELS = {
-  'claude-opus-5-5': { label: 'Claude Opus 5.5 (en isabetli)', in: 4, out: 20 },
-  'claude-sonnet-5-5': { label: 'Claude Sonnet 5.5 (dengeli)', in: 2, out: 10 },
-  'claude-haiku-5-5': { label: 'Claude Haiku 5.5 (en ekonomik)', in: 0.1, out: 0.5 },
+  'claude-opus-5-5': { provider: 'anthropic', label: 'Claude Opus 5.5 (en isabetli)', in: 4, out: 20 },
+  'claude-sonnet-5-5': { provider: 'anthropic', label: 'Claude Sonnet 5.5 (dengeli)', in: 2, out: 10 },
+  'claude-haiku-5-5': { provider: 'anthropic', label: 'Claude Haiku 5.5 (en ekonomik)', in: 0.1, out: 0.5 },
+  'glm-5.3': { provider: 'evren', label: 'EVREN · GLM 5.3 (en yetenekli)', in: 5.293, out: 16.635 },
+  'deepseek-v4.1-flash': { provider: 'evren', label: 'EVREN · DeepSeek V4.1 Flash (ekonomik)', in: 0.567, out: 2.268 },
+  'qwen3.8-flash-next': { provider: 'evren', label: 'EVREN · Qwen 3.8 Flash (en ekonomik)', in: 0.567, out: 1.776 },
 };
 export const DEFAULT_MODEL = 'claude-opus-5-5';
+export const providerOf = (key) => (/^evren_llm_/.test(String(key || '').trim()) ? 'evren' : 'anthropic');
 export const TOPICS = {
   konaklama: 'Konaklama / rezervasyon', etkinlik: 'Etkinlik / MICE / düğün', restoran: 'Restoran / yemek', transfer_tur: 'Transfer / tur / aktivite',
   mevcut_misafir: 'Mevcut misafir talebi', bilgi: 'Genel bilgi', sikayet: 'Şikâyet', satis_disi: 'İş başvurusu / tedarikçi / diğer', diger: 'Diğer',
@@ -48,7 +62,13 @@ const QUIET_MS = 10 * 60 * 1000;   // son mesajdan bu kadar sonra analiz et (soh
 const MAX_MSGS = 120;
 
 const enabled = () => getSetting('ai_enabled') === '1' && !!getSetting('ai_api_key');
-const modelId = () => (MODELS[getSetting('ai_model')] ? getSetting('ai_model') : DEFAULT_MODEL);
+const provider = () => providerOf(getSetting('ai_api_key'));
+const modelId = () => { const m = MODELS[getSetting('ai_model')]; return m && m.provider === provider() ? getSetting('ai_model') : PROVIDERS[provider()].default; };
+function makeClient(retries = 2) {
+  const key = String(getSetting('ai_api_key') || '').trim();
+  if (provider() === 'evren') return new Anthropic({ apiKey: null, authToken: key, baseURL: PROVIDERS.evren.baseURL, maxRetries: retries, timeout: 180000 });
+  return new Anthropic({ apiKey: key, maxRetries: retries, timeout: 120000 });
+}
 
 const SCHEMA = {
   type: 'object',
@@ -108,14 +128,56 @@ function recordUsage(model, usage) {
  * Güvenlik sınıflandırıcısı reddederse sunucu tarafı yedek model devreye girer (fallbacks: 'default');
  * hesap/bölge bu beta özelliği kabul etmezse yedeksiz tekrar denenir.
  */
+const JSON_RULES = `
+
+ÇIKTI BİÇİMİ: Yalnızca tek bir JSON nesnesi yaz; öncesinde ya da sonrasında açıklama, markdown veya kod bloğu olmasın. Alanlar:
+{"summary": string, "topic": ${Object.keys(TOPICS).map((k) => `"${k}"`).join('|')}, "status": "concluded"|"awaiting_hotel"|"awaiting_customer",
+ "outcome": "sold"|"negotiation"|"lost"|"empty"|"other"|"open", "outcome_reason": string, "amount": number, "currency": string,
+ "sentiment": "positive"|"neutral"|"negative", "noreply": [yanıt gerektirmeyen müşteri mesajlarının numaraları]}`;
+
+/** Modelin metin yanıtından JSON nesnesini ayıklar ve alanları doğrular. */
+function parseResult(text) {
+  let t = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/```(?:json)?/gi, '');
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('Model geçerli bir sonuç döndürmedi');
+  const o = JSON.parse(t.slice(a, b + 1));
+  const pick = (v, list, def) => (list.includes(v) ? v : def);
+  return {
+    summary: String(o.summary || '').slice(0, 300),
+    topic: pick(o.topic, Object.keys(TOPICS), 'diger'),
+    status: pick(o.status, ['concluded', 'awaiting_hotel', 'awaiting_customer'], 'awaiting_hotel'),
+    outcome: pick(o.outcome, ['sold', 'negotiation', 'lost', 'empty', 'other', 'open'], 'open'),
+    outcome_reason: String(o.outcome_reason || '').slice(0, 200),
+    amount: Number(o.amount) || 0, currency: String(o.currency || '').slice(0, 5),
+    sentiment: pick(o.sentiment, ['positive', 'neutral', 'negative'], 'neutral'),
+    noreply: Array.isArray(o.noreply) ? o.noreply.map(Number).filter(Number.isInteger) : [],
+  };
+}
+const responseText = (res) => res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+
 let fallbackOk = true;
 async function ask(client, model, content) {
+  if (MODELS[model]?.provider === 'evren') {
+    // EVREN: Anthropic biçimli /v1/messages; şema ve beta özellikleri yok, düşünen modeller için geniş token bütçesi
+    return client.messages.create({ model, max_tokens: 8192, system: SYSTEM + JSON_RULES, messages: [{ role: 'user', content }] });
+  }
   const params = { model, max_tokens: 4000, system: SYSTEM, output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } }, messages: [{ role: 'user', content }] };
   if (fallbackOk) {
     try { return await client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }); }
     catch (e) { if (!(e instanceof Anthropic.BadRequestError && /fallback/i.test(e.message || ''))) throw e; fallbackOk = false; }
   }
   return client.messages.create(params);
+}
+
+function friendlyError(e, msg) {
+  const raw = `${e?.message || ''} ${JSON.stringify(e?.error || '')}`;
+  if (/terms_not_accepted/.test(raw)) return 'EVREN kullanım şartları henüz onaylanmamış: EVREN sitesinde Test Alanı\'ndan anahtarınızla şartları bir kez onaylayın';
+  if (e instanceof Anthropic.AuthenticationError) return provider() === 'evren' ? 'EVREN API anahtarı geçersiz (evren_llm_ ile başlamalı)' : 'API anahtarı geçersiz';
+  if (e instanceof Anthropic.PermissionDeniedError) return provider() === 'evren' ? `EVREN erişim izni yok: ${e.message}` : 'API anahtarının bu modele yetkisi yok';
+  if (e instanceof Anthropic.RateLimitError) return 'Hız sınırı aşıldı, biraz sonra tekrar denenecek';
+  if (e instanceof Anthropic.BadRequestError && /credit|kredi|bakiye/i.test(raw)) return 'Hesapta kredi yok';
+  if (e instanceof Anthropic.APIError) return `API hatası ${e.status || ''}: ${e.message}`.trim();
+  return msg;
 }
 
 /** Tek sohbeti analiz eder ve kaydeder. */
@@ -127,14 +189,13 @@ export async function analyzeConversation(conversationId) {
   if (!msgs.length) return null;
   const lastId = Math.max(...msgs.map((m) => m.id));
   const model = modelId();
-  const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 120000 });
+  const client = makeClient(2);
   try {
     const res = await ask(client, model, `Sohbet dökümü (${msgs.length} mesaj${msgs.length === MAX_MSGS ? ', yalnızca son mesajlar' : ''}):\n\n${transcript(msgs)}`);
-    const { inTok, outTok } = recordUsage(res.model || model, res.usage);
+    const { inTok, outTok } = recordUsage(model, res.usage);
     if (res.stop_reason === 'refusal') throw new Error('Model bu sohbeti değerlendirmeyi reddetti');
     if (res.stop_reason === 'max_tokens') throw new Error('Yanıt yarıda kesildi');
-    const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
-    const out = JSON.parse(text);
+    const out = parseResult(responseText(res));
     const noreplyIds = (out.noreply || []).map((n) => msgs[n - 1]).filter((m) => m && m.direction === 'in').map((m) => m.id);
     const data = { summary: out.summary, topic: out.topic, status: out.status, outcome: out.outcome, outcome_reason: out.outcome_reason || '',
       amount: Number(out.amount) || 0, currency: out.currency || '', sentiment: out.sentiment, noreply_ids: noreplyIds };
@@ -147,11 +208,7 @@ export async function analyzeConversation(conversationId) {
     return data;
   } catch (e) {
     let msg = e?.message || String(e);
-    if (e instanceof Anthropic.AuthenticationError) msg = 'API anahtarı geçersiz';
-    else if (e instanceof Anthropic.PermissionDeniedError) msg = 'API anahtarının bu modele yetkisi yok';
-    else if (e instanceof Anthropic.RateLimitError) msg = 'Hız sınırı aşıldı, biraz sonra tekrar denenecek';
-    else if (e instanceof Anthropic.BadRequestError && /credit/i.test(msg)) msg = 'Anthropic hesabında kredi yok';
-    else if (e instanceof Anthropic.APIError) msg = `API hatası ${e.status || ''}: ${msg}`.trim();
+    msg = friendlyError(e, msg);
     db.prepare(`INSERT INTO conversation_ai(conversation_id, error) VALUES(?, ?) ON CONFLICT(conversation_id) DO UPDATE SET error = excluded.error`).run(conversationId, msg.slice(0, 300));
     setSetting('ai_last_error', msg.slice(0, 300));
     throw new Error(msg);
@@ -189,7 +246,7 @@ async function run() {
       try { await analyzeConversation(id); job.done++; }
       catch (e) {
         job.failed++;
-        if (/anahtar|yetki|kredi/i.test(e.message)) { queue.length = 0; queued.clear(); break; }   // kalıcı hata: kuyruğu boşalt
+        if (/anahtar|yetki|kredi|şartları|erişim izni/i.test(e.message)) { queue.length = 0; queued.clear(); break; }   // kalıcı hata: kuyruğu boşalt
         if (/Hız sınırı/.test(e.message)) await new Promise((r) => setTimeout(r, 20000));
       }
       queued.delete(id);
@@ -222,7 +279,7 @@ export function registerRoutes(app) {
     const month = new Date().toISOString().slice(0, 7);
     const u = db.prepare(`SELECT * FROM ai_usage WHERE month = ?`).get(month) || { calls: 0, input_tokens: 0, output_tokens: 0, cost_usd: 0 };
     const analyzed = db.prepare(`SELECT COUNT(*) n FROM conversation_ai WHERE last_msg_id > 0`).get().n;
-    res.json({ enabled: enabled(), configured: !!getSetting('ai_api_key'), model: modelId(), models: MODELS, last_error: getSetting('ai_last_error') || '',
+    res.json({ enabled: enabled(), configured: !!getSetting('ai_api_key'), model: modelId(), models: MODELS, provider: provider(), providers: PROVIDERS, unit: PROVIDERS[provider()].unit, last_error: getSetting('ai_last_error') || '',
       queue: { running: job.running, pending: queue.length, done: job.done, failed: job.failed, total: job.total }, analyzed, usage: { month, ...u } });
   });
   // Seçili dönemdeki sohbetleri analiz kuyruğuna al (force: zaten analiz edilmişleri de yeniden)
@@ -240,14 +297,14 @@ export function registerRoutes(app) {
     const apiKey = getSetting('ai_api_key');
     if (!apiKey) return res.status(400).json({ error: 'API anahtarı girilmemiş' });
     try {
-      const client = new Anthropic({ apiKey, maxRetries: 1, timeout: 60000 });
+      const client = makeClient(1);
       const r = await ask(client, modelId(), 'Sohbet dökümü (3 mesaj):\n\n[1] 10.12.2026 10:00 · MÜŞTERİ: Merhaba, 20-22 Aralık 2 kişi oda var mı?\n[2] 10.12.2026 10:05 · OTEL: Merhaba, müsaitliğimiz var; gecelik 150 EUR.\n[3] 10.12.2026 10:07 · MÜŞTERİ: Tamamdır teşekkürler');
-      recordUsage(r.model || modelId(), r.usage);
-      const out = JSON.parse(r.content.filter((b) => b.type === 'text').map((b) => b.text).join(''));
+      recordUsage(modelId(), r.usage);
+      const out = parseResult(responseText(r));
       setSetting('ai_last_error', '');
       res.json({ ok: true, model: r.model, result: out });
     } catch (e) {
-      const msg = e instanceof Anthropic.AuthenticationError ? 'API anahtarı geçersiz' : e?.message || String(e);
+      const msg = friendlyError(e, e?.message || String(e));
       setSetting('ai_last_error', msg.slice(0, 300));
       res.status(400).json({ error: msg });
     }
