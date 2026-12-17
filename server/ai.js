@@ -67,7 +67,9 @@ const modelId = () => { const m = MODELS[getSetting('ai_model')]; return m && m.
 /** Yapıştırılan anahtarı temizler: boşluk ve satır sonları atılır; kalan geçersiz karakter (ör. kısaltma işareti "…") hata verir. */
 export function cleanKey(v) {
   const k = String(v || '').replace(/[\s\u200B-\u200D\uFEFF\u2022]+/g, '');   // \u2022: kutudaki gizleme noktaları (••••••)
-  if (/[^\x21-\x7E]/.test(k)) throw new Error('API anahtarında geçersiz karakter var (ör. "…"). Anahtar sitede kısaltılmış görünüyorsa o hâli çalışmaz: anahtarın tamamını kopyalayın ya da yeni bir anahtar üretip oluşturulduğu anda kopyalayın.');
+  const bad = [...k].map((c, i) => [c, i]).filter(([c]) => /[^\x21-\x7E]/.test(c));
+  if (bad.length) throw new Error(`API anahtarında geçersiz karakter var: ${bad.slice(0, 3).map(([c, i]) => `"${c}" (U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}, ${i + 1}. karakter)`).join(', ')}; anahtar ${k.length} karakter.`
+    + '  Anahtar sitede kısaltılmış görünüyorsa o hâli çalışmaz: anahtarın tamamını kopyalayın ya da yeni bir anahtar üretip oluşturulduğu anda kopyalayın.');
   return k;
 }
 function makeClient(retries = 2) {
