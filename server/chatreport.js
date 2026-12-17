@@ -46,6 +46,8 @@ export function isAck(m) {
   return words.length <= 8 && words.every((w) => ACK_WORD.test(w));
 }
 
+/** Para birimi yazımını birleştirir: TL / ₺ / tl → TRY, € → EUR, $ → USD, £ → GBP */
+export const normCur = (c) => { const s = String(c || '').trim().toUpperCase(); return { TL: 'TRY', '₺': 'TRY', YTL: 'TRY', '€': 'EUR', EURO: 'EUR', '$': 'USD', '£': 'GBP' }[s] || s; };
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const addDays = (d, n) => { const [y, m, day] = String(d).split('-').map(Number); return new Date(Date.UTC(y, m - 1, day + n)).toISOString().slice(0, 10); };
@@ -198,7 +200,7 @@ export function chatReport(q = {}) {
       first_responder: firstResponder, owner, owner_key: ownerKey,
       owner_name: ownerKey === 'phone' ? 'Telefon (WhatsApp)' : ownerKey === 'panel' ? 'Panel' : users.get(ownerKey) || '—',
       outcome: out.key, outcome_manual: !!out.manual, outcome_reason: out.reason || '', outcome_via: out.via || '',
-      amount: out.amount ?? null, currency: out.currency || ctx.currency, outcome_ai: !!out.ai,
+      amount: out.amount ?? null, currency: normCur(out.currency || ctx.currency), outcome_ai: !!out.ai,
       ai_summary: ai?.summary || '', ai_topic: ai?.topic || '', ai_status: ai?.status || '', ai_sentiment: ai?.sentiment || '', ai_fresh: aiFresh,
       _turns: turns,
     });

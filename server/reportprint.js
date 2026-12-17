@@ -21,7 +21,12 @@ function dur(min) {
   return `${(min / 1440).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} gün`;
 }
 /** Kişi adı yoksa numaranın ortası gizlenir (rapor dışarı verilebilir) */
-const who = (r) => (r.name && r.name.trim() && r.name.trim() !== '.' ? esc(r.name.trim()) : `+${String(r.phone).slice(0, 4)} *** ${String(r.phone).slice(-4)}`);
+function who(r) {
+  const n = String(r.name || '').trim();
+  if (n && n.replace(/\D/g, '').length < 7 && /\p{L}/u.test(n)) return esc(n);   // adı telefon numarası olanlar da gizlenir
+  const p = String(r.phone || '');
+  return /^\d{10,13}$/.test(p) ? `+${p.slice(0, 2)} ${p.slice(2, 5)} *** ${p.slice(-2)}` : 'İsimsiz kişi';
+}
 const COLORS = { sold: '#1f9d55', negotiation: '#2f6fde', open: '#8e8e93', lost: '#d64545', empty: '#e0a100', other: '#7a5af8' };
 
 function bars(items, { max } = {}) {
