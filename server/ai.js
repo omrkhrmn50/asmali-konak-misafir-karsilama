@@ -66,10 +66,16 @@ const provider = () => (PROVIDERS[getSetting('ai_provider')] ? getSetting('ai_pr
 const modelId = () => { const m = MODELS[getSetting('ai_model')]; return m && m.provider === provider() ? getSetting('ai_model') : PROVIDERS[provider()].default; };
 /** Yapıştırılan anahtarı temizler: boşluk ve satır sonları atılır; kalan geçersiz karakter (ör. kısaltma işareti "…") hata verir. */
 export function cleanKey(v) {
-  const k = String(v || '').replace(/[\s\u200B-\u200D\uFEFF\u2022]+/g, '');   // \u2022: kutudaki gizleme noktaları (••••••)
+  const raw = String(v || '');
+  // Kutuya sayfanın tamamı / fazladan yazı yapıştırıldıysa içindeki anahtarı bul (evren_llm_… / sk-ant-…)
+  const found = raw.match(/evren_llm_[A-Za-z0-9_\-]{8,}/) || raw.match(/sk-ant-[A-Za-z0-9_\-]{8,}/);
+  if (found) return found[0];
+  if (/evren_plt_/.test(raw)) throw new Error('Bu bir EVREN platform anahtarı (evren_plt_…). Yapay zekâ için "LLM Çıkarım" sınıfında oluşturulan, evren_llm_ ile başlayan anahtar gerekir.');
+  const k = raw.replace(/[\s\u200B-\u200D\uFEFF\u2022]+/g, '');   // \u2022: kutudaki gizleme noktaları (••••••)
   const bad = [...k].map((c, i) => [c, i]).filter(([c]) => /[^\x21-\x7E]/.test(c));
   if (bad.length) throw new Error(`API anahtarında geçersiz karakter var: ${bad.slice(0, 3).map(([c, i]) => `"${c}" (U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}, ${i + 1}. karakter)`).join(', ')}; anahtar ${k.length} karakter.`
-    + '  Anahtar sitede kısaltılmış görünüyorsa o hâli çalışmaz: anahtarın tamamını kopyalayın ya da yeni bir anahtar üretip oluşturulduğu anda kopyalayın.');
+    + (k.length > 300 ? '  Kutuya anahtar yerine uzun bir metin (sayfa içeriği) yapıştırılmış görünüyor ve içinde evren_llm_ ile başlayan bir anahtar yok. Yalnızca anahtarı kopyalayıp yapıştırın.'
+      : '  Anahtar sitede kısaltılmış görünüyorsa o hâli çalışmaz: anahtarın tamamını kopyalayın ya da yeni bir anahtar üretip oluşturulduğu anda kopyalayın.'));
   return k;
 }
 function makeClient(retries = 2) {
