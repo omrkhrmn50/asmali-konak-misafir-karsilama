@@ -167,7 +167,20 @@ let fallbackOk = true;
 async function ask(client, model, content) {
   if (MODELS[model]?.provider === 'evren') {
     // EVREN: Anthropic biçimli /v1/messages; şema ve beta özellikleri yok, düşünen modeller için geniş token bütçesi
-    return client.messages.create({ model, max_tokens: 8192, system: SYSTEM + JSON_RULES, messages: [{ role: 'user', content }] });
+    // Seçilen model doluysa (503/529) sıradaki EVREN modeline geçilir; kullanılan model res._model'de döner
+    const order = [model, ...Object.keys(MODELS).filter((k) => MODELS[k].provider === 'evren' && k !== model)];
+    let last;
+    for (const m of order) {
+      try {
+        const res = await client.messages.create({ model: m, max_tokens: 8192, system: SYSTEM + JSON_RULES, messages: [{ role: 'user', content }] }, { maxRetries: 1 });
+        res._model = m;
+        return res;
+      } catch (e) {
+        last = e;
+        if (!(e instanceof Anthropic.APIError && [503, 529].includes(e.status))) throw e;
+      }
+    }
+    throw last;
   }
   const params = { model, max_tokens: 4000, system: SYSTEM, output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } }, messages: [{ role: 'user', content }] };
   if (fallbackOk) {
@@ -200,7 +213,7 @@ export async function analyzeConversation(conversationId) {
   const client = makeClient(2);
   try {
     const res = await ask(client, model, `Sohbet dökümü (${msgs.length} mesaj${msgs.length === MAX_MSGS ? ', yalnızca son mesajlar' : ''}):\n\n${transcript(msgs)}`);
-    const { inTok, outTok } = recordUsage(model, res.usage);
+    const { inTok, outTok } = recordUsage(res._model || model, res.usage);
     if (res.stop_reason === 'refusal') throw new Error('Model bu sohbeti değerlendirmeyi reddetti');
     if (res.stop_reason === 'max_tokens') throw new Error('Yanıt yarıda kesildi');
     const out = parseResult(responseText(res));
@@ -211,7 +224,7 @@ export async function analyzeConversation(conversationId) {
                 VALUES(?, ?, ?, ?, ?, ?, NULL, datetime('now','localtime'))
                 ON CONFLICT(conversation_id) DO UPDATE SET last_msg_id = excluded.last_msg_id, data = excluded.data, model = excluded.model,
                   input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens, error = NULL, analyzed_at = excluded.analyzed_at`)
-      .run(conversationId, lastId, JSON.stringify(data), res.model || model, inTok, outTok);
+      .run(conversationId, lastId, JSON.stringify(data), res._model || res.model || model, inTok, outTok);
     setSetting('ai_last_error', '');
     return data;
   } catch (e) {
@@ -307,10 +320,10 @@ export function registerRoutes(app) {
     try {
       const client = makeClient(1);
       const r = await ask(client, modelId(), 'Sohbet dökümü (3 mesaj):\n\n[1] 10.12.2026 10:00 · MÜŞTERİ: Merhaba, 20-22 Aralık 2 kişi oda var mı?\n[2] 10.12.2026 10:05 · OTEL: Merhaba, müsaitliğimiz var; gecelik 150 EUR.\n[3] 10.12.2026 10:07 · MÜŞTERİ: Tamamdır teşekkürler');
-      recordUsage(modelId(), r.usage);
+      recordUsage(r._model || modelId(), r.usage);
       const out = parseResult(responseText(r));
       setSetting('ai_last_error', '');
-      res.json({ ok: true, model: r.model, result: out });
+      res.json({ ok: true, model: r._model || r.model, result: out });
     } catch (e) {
       const msg = friendlyError(e, e?.message || String(e));
       setSetting('ai_last_error', msg.slice(0, 300));
