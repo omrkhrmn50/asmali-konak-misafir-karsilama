@@ -177,8 +177,33 @@ export async function syncRecentChats(limit = 40) {
   return added;
 }
 
+/**
+ * Panel kapalıyken ya da WhatsApp bağlantısı koptuğunda telefondan yazılan / gelen mesajlar kaçabilir.
+ * Son günlerde hareketi olan sohbetlerin geçmişi WhatsApp'tan çekilip eksikler eklenir (rapor ve yanıt süreleri doğru kalsın).
+ */
+let backfilling = false;
+export async function backfillRecent(days = 14, limit = 60) {
+  if (backfilling || !wa.isReady()) return 0;
+  backfilling = true;
+  let added = 0;
+  try {
+    const since = Date.now() - days * 86400e3;
+    const convs = db.prepare(`SELECT c.* FROM conversations c WHERE EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id = c.id AND m.ts >= ?) ORDER BY c.last_at DESC`).all(since);
+    for (const c of convs) {
+      if (!wa.isReady()) break;
+      try { added += await importHistory(c, limit); } catch {}
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    if (added) { console.log('[inbox] geçmiş eşitleme:', added, 'eksik mesaj eklendi'); wa.events.emit('chat', { history: added, unread_total: unreadTotal() }); }
+  } finally { backfilling = false; }
+  return added;
+}
+
 let synced = false;
 export function startInbox() {
+  // Her yeniden bağlanmada ve 30 dakikada bir eksik mesajları tamamla
+  wa.events.on('state', (s) => { if (s.status === 'ready') setTimeout(() => backfillRecent(14).catch((e) => console.warn('[inbox] geçmiş eşitleme:', e.message)), 30000); });
+  setInterval(() => backfillRecent(3).catch(() => {}), 30 * 60 * 1000);
   wa.events.on('inbound', (rec) => recordInbound(rec).catch((e) => console.error('[inbox] gelen', e.message)));
   wa.events.on('outbound', (rec) => recordOutboundFromPhone(rec).catch((e) => console.error('[inbox] giden', e.message)));
   wa.events.on('queue:sent', (m) => { try { recordQueueSent(m); } catch (e) { console.error('[inbox] kuyruk', e.message); } });
