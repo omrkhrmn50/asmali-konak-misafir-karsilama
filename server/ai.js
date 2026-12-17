@@ -212,6 +212,8 @@ function friendlyError(e, msg) {
   if (e instanceof Anthropic.PermissionDeniedError) return provider() === 'evren' ? `EVREN erişim izni yok: ${e.message}` : 'API anahtarının bu modele yetkisi yok';
   if (e instanceof Anthropic.RateLimitError) return 'Hız sınırı aşıldı, biraz sonra tekrar denenecek';
   if (e instanceof Anthropic.BadRequestError && /credit|kredi|bakiye/i.test(raw)) return 'Hesapta kredi yok';
+  // Geçici: zaman aşımı, bağlantı kopması, servis yoğunluğu → sohbet kuyrukta kalır, 5 dk içinde yeniden denenir
+  if (e instanceof Anthropic.APIConnectionError || (e instanceof Anthropic.APIError && e.status >= 500)) return `Yapay zekâ servisi${provider() === 'evren' ? ' (EVREN)' : ''} şu an yavaş yanıt veriyor; bazı sohbetler birkaç dakika içinde otomatik olarak yeniden denenecek`;
   if (e instanceof Anthropic.APIError) return `API hatası ${e.status || ''}: ${e.message}`.trim();
   return msg;
 }

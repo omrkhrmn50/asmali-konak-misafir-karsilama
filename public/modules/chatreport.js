@@ -190,7 +190,7 @@ function aiBanner(d, ai) {
   const busy = q.running || q.pending;
   return `<div class="card cr-ai no-print"><span class="cr-ai-ic">🤖</span><div style="flex:1"><b>Yapay zekâ analizi açık</b> · bu dönemdeki ${total} sohbetin <b>${d.ai.fresh}</b>'i güncel analizli${d.ai.analyzed > d.ai.fresh ? `, ${d.ai.analyzed - d.ai.fresh}'inde yeni mesaj var` : ''}.
       ${busy ? `<div class="cr-prog"><i style="width:${q.total ? Math.round(100 * (q.done + q.failed) / q.total) : 5}%"></i></div><span class="small muted">Analiz ediliyor: ${q.done + q.failed} / ${q.total}${q.failed ? ` · ${q.failed} hata` : ''}</span>` : ''}
-      ${ai.last_error ? `<div class="small" style="color:var(--red)">Son hata: ${esc(ai.last_error)}</div>` : ''}</div>
+      ${ai.last_error ? (/denenecek/.test(ai.last_error) ? `<div class="small" style="color:var(--orange)">ℹ️ ${esc(ai.last_error)}</div>` : `<div class="small" style="color:var(--red)">Son hata: ${esc(ai.last_error)}</div>`) : ''}</div>
     ${busy ? '' : `<button class="btn btn-sm" data-act="cr-ai-run">Bu dönemi analiz et</button>${state.user?.role === 'admin' ? '<button class="btn btn-sm btn-ghost" data-act="cr-ai-run" data-force="1" title="Analizli sohbetleri de baştan değerlendirir">Tümünü yeniden</button>' : ''}`}</div>`;
 }
 function watchAi() {
