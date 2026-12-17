@@ -188,6 +188,8 @@ Dönem seçin (bu ay, son 30/90 gün, yıl, özel): yeni talep, teklif, onay, ka
 
 ### Sohbet Raporu (yanıt süresi ve sohbet sonucu)
 Yönetim → **Sohbet Raporu**. Dönem, personel, sonuç ve grup filtresi; **🖨️ Yazdır / PDF** (A4 yatay) ve **Excel (CSV)** çıktısı.
+
+**Yapay zekâ analizi (önerilir):** Ayarlar → **Yapay Zekâ** kartında Anthropic API anahtarını girip anahtarı açın (anahtar: platform.claude.com → API Keys; kullanım Anthropic hesabına faturalanır). Claude her sohbeti okuyup sohbetin bitip bitmediğini, müşterinin hangi mesajlarının gerçekten yanıt beklediğini ("tamamdır", teşekkür, bilgi verme yanıt beklemez), sonucu, konuyu, memnuniyeti ve kısa özeti çıkarır. Sohbet 10 dk sessiz kalınca otomatik analiz edilir; raporda **Bu dönemi analiz et** düğmesi geçmiş sohbetleri işler. Raporda *YZ* etiketli sonuçlar yapay zekâdan gelir; elle seçilen sonuç ve bağlı rezervasyon/MICE her zaman önceliklidir. Telefon numarası Anthropic'e gönderilmez.
 - **Yanıt hızı**: ortalama ve medyan ilk yanıt, mesai içi ilk yanıt (mesai dışı bekleme sayılmaz), 15 dk / 1 saat içinde yanıt oranı,
   yanıt bekleyen sohbetler, ilk yanıt süresi dağılımı, saatlere göre gelen talep ve yanıt hızı. Otomatik yanıt, karşılama ve toplu mesaj yanıt sayılmaz.
 - **Sonuç**: her sohbet *Satış yapıldı · Teklif/görüşme sürüyor · Yeni/devam ediyor · Satış olmadı · Boş sohbet · Satış dışı* olarak sınıflanır;

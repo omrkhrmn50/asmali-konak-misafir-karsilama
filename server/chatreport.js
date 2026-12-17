@@ -7,9 +7,13 @@
  *
  * Sonuç: personel sohbette elle seçerse o geçerlidir; seçmezse bağlı rezervasyon, MICE etkinliği ve talep kartından
  * otomatik çıkarılır; hiçbiri yoksa son hareketin üzerinden 7 gün geçmişse "Boş sohbet" sayılır.
+ *
+ * Yapay zekâ analizi (ai.js) varsa: müşterinin yanıt gerektirmeyen mesajları (teşekkür, "tamam", bilgi verme) yanıt
+ * süresine ve "yanıt bekliyor"a girmez; sohbetin bitip bitmediği ve sonucu yapay zekânın değerlendirmesinden alınır.
  */
 import { db, getSetting } from './db.js';
 import { totals as miceTotals } from './mice.js';
+import { aiMap, TOPICS } from './ai.js';
 
 export const OUTCOMES = {
   sold: 'Satış yapıldı',
@@ -81,15 +85,19 @@ function outcomeOf(c, ctx) {
   if (lead) {
     if (lead.stage === 'confirmed') return { key: 'sold', amount: lead.offer_amount, currency: lead.currency, via: `Talep #${lead.id}`, reason: '' };
     if (lead.stage === 'lost') return { key: 'lost', reason: lead.lost_reason || '', via: `Talep #${lead.id}` };
-    if (['offered', 'awaiting_payment'].includes(lead.stage)) return { key: 'negotiation', amount: lead.offer_amount, currency: lead.currency, via: `Talep #${lead.id}`, reason: '' };
   }
+  const ai = ctx.ai.get(c.id);
+  if (ai && OUTCOMES[ai.outcome]) {
+    return { key: ai.outcome, ai: true, reason: ai.outcome_reason || '', amount: ai.amount || null, currency: ai.currency || ctx.currency, via: 'Yapay zekâ değerlendirmesi' };
+  }
+  if (lead && ['offered', 'awaiting_payment'].includes(lead.stage)) return { key: 'negotiation', amount: lead.offer_amount, currency: lead.currency, via: `Talep #${lead.id}`, reason: '' };
   const stale = ctx.now - (c.last_ts || 0) > STALE_DAYS * 86400e3;
   if (stale) return { key: 'empty', reason: '', via: lead ? `Talep #${lead.id} (yeni, işlem yok)` : `${STALE_DAYS} gündür hareket yok` };
   return { key: lead ? 'negotiation' : 'open', reason: '', via: lead ? `Talep #${lead.id}` : 'Son hareket yakın' };
 }
 
 function loadContext() {
-  const ctx = { now: Date.now(), currency: getSetting('default_currency') || 'EUR', resv: new Map(), resvByPhone: new Map(), leads: new Map(), leadsByPhone: new Map(), mice: new Map() };
+  const ctx = { now: Date.now(), currency: getSetting('default_currency') || 'EUR', resv: new Map(), resvByPhone: new Map(), leads: new Map(), leadsByPhone: new Map(), mice: new Map(), ai: aiMap() };
   const resv = db.prepare(`SELECT r.id, r.total, r.currency, r.phone, COALESCE(r.conversation_id, l.conversation_id) cid
                            FROM reservations r LEFT JOIN leads l ON l.id = r.lead_id WHERE r.status != 'cancelled' ORDER BY r.id`).all();
   for (const r of resv) { if (r.cid) ctx.resv.set(r.cid, r); if (r.phone) ctx.resvByPhone.set(r.phone, r); }
@@ -125,7 +133,7 @@ export function chatReport(q = {}) {
   const args = [fromMs, toMs];
   if (q.group) { convSql += ` AND c.id IN (SELECT conversation_id FROM conversation_groups WHERE group_id = ?)`; args.push(Number(q.group)); }
   const convs = db.prepare(convSql).all(...args);
-  const msgStmt = db.prepare(`SELECT direction, source, ts, user_id, body, media_type FROM chat_messages WHERE conversation_id = ? AND status != 'failed' ORDER BY ts, id`);
+  const msgStmt = db.prepare(`SELECT id, direction, source, ts, user_id, body, media_type FROM chat_messages WHERE conversation_id = ? AND status != 'failed' ORDER BY ts, id`);
 
   const rows = [];
   for (const c of convs) {
@@ -136,12 +144,18 @@ export function chatReport(q = {}) {
     const rts = [], rtsBiz = [], turns = [];
     let inCount = 0, outCount = 0, autoCount = 0, unanswered = null, firstInTs = null, hadOut = false;
     const responders = new Map();
+    const ai = ctx.ai.get(c.id);
+    const noreply = new Set(ai?.noreply_ids || []);
+    const lastMsgId = Math.max(...msgs.map((m) => m.id));
+    const aiFresh = !!ai && ai.last_msg_id >= lastMsgId;
     for (const m of msgs) {
       const inPeriod = m.ts >= fromMs && m.ts < toMs;
       if (m.direction === 'in') {
         if (inPeriod) inCount++;
         if (firstInTs == null) firstInTs = m.ts;
-        if (waiting == null && !(hadOut && isAck(m))) waiting = m.ts;   // "teşekkürler" yeni tur açmaz
+        // Yanıt gerektirmeyen mesaj (yapay zekâ ya da "teşekkürler/tamam" kuralı) yeni tur açmaz
+        const noNeed = ai && m.id <= ai.last_msg_id ? noreply.has(m.id) : hadOut && isAck(m);
+        if (waiting == null && !noNeed) waiting = m.ts;
         continue;
       }
       if (AUTO_SOURCES.has(m.source)) { if (inPeriod) autoCount++; continue; }
@@ -160,7 +174,8 @@ export function chatReport(q = {}) {
       }
     }
     // Kapatılmış ya da sonucu elle işaretlenmiş sohbet "yanıt bekliyor" sayılmaz
-    if (waiting != null && waiting >= fromMs && waiting < toMs && c.status !== 'closed' && !c.outcome) unanswered = waiting;
+    // Yapay zekâ son mesaja kadar incelediyse: yalnızca "bizden yanıt bekleniyor" dediği sohbetler bekliyor sayılır
+    if (waiting != null && waiting >= fromMs && waiting < toMs && c.status !== 'closed' && !c.outcome && (!aiFresh || ai.status === 'awaiting_hotel')) unanswered = waiting;
     if (inCount === 0 && outCount === 0 && autoCount === 0) continue;
 
     const out = outcomeOf(c, ctx);
@@ -178,7 +193,8 @@ export function chatReport(q = {}) {
       first_responder: firstResponder, owner, owner_key: ownerKey,
       owner_name: ownerKey === 'phone' ? 'Telefon (WhatsApp)' : ownerKey === 'panel' ? 'Panel' : users.get(ownerKey) || '—',
       outcome: out.key, outcome_manual: !!out.manual, outcome_reason: out.reason || '', outcome_via: out.via || '',
-      amount: out.amount ?? null, currency: out.currency || ctx.currency,
+      amount: out.amount ?? null, currency: out.currency || ctx.currency, outcome_ai: !!out.ai,
+      ai_summary: ai?.summary || '', ai_topic: ai?.topic || '', ai_status: ai?.status || '', ai_sentiment: ai?.sentiment || '', ai_fresh: aiFresh,
       _turns: turns,
     });
   }
@@ -209,6 +225,9 @@ export function chatReport(q = {}) {
     const t = allTurns.filter((x) => x.hour === h);
     return { hour: h, turns: t.length, avg_min: t.length ? r1(avg(t.map((x) => x.ms / 60000))) : null };
   });
+  const byTopic = Object.keys(TOPICS).map((k) => ({ key: k, label: TOPICS[k], n: list.filter((r) => r.ai_topic === k).length, sold: list.filter((r) => r.ai_topic === k && r.outcome === 'sold').length })).filter((t) => t.n).sort((a, b) => b.n - a.n);
+  const sentiment = { positive: 0, neutral: 0, negative: 0 };
+  for (const r of list) if (sentiment[r.ai_sentiment] != null) sentiment[r.ai_sentiment]++;
   const lostReasons = {};
   for (const r of list.filter((x) => x.outcome === 'lost')) { const k = r.outcome_reason || 'Neden belirtilmedi'; lostReasons[k] = (lostReasons[k] || 0) + 1; }
 
@@ -250,7 +269,8 @@ export function chatReport(q = {}) {
       win_rate: pct(salesRows.length, decided.length),
       empty_pct: pct(list.filter((r) => r.outcome === 'empty').length, eligible.length),
     },
-    byOutcome, buckets, byHour, staff: staffList,
+    byOutcome, buckets, byHour, staff: staffList, byTopic, sentiment,
+    ai: { analyzed: list.filter((r) => r.ai_summary).length, fresh: list.filter((r) => r.ai_fresh).length },
     lostReasons: Object.entries(lostReasons).map(([reason, n]) => ({ reason, n })).sort((a, b) => b.n - a.n),
     rows: list.map(({ _turns, ...r }) => r).sort((a, b) => (b.last_at || 0) - (a.last_at || 0)),
     outcomes: OUTCOMES,
@@ -266,12 +286,12 @@ export function registerRoutes(app) {
   });
   app.get('/api/reports/chats.csv', (req, res) => {
     const r = chatReport(req.query);
-    const head = ['Müşteri', 'Telefon', 'Başlatan', 'İlk mesaj', 'Son hareket', 'Gelen', 'Giden', 'Otomatik', 'İlk yanıt (dk)', 'İlk yanıt mesai içi (dk)', 'Ort. yanıt (dk)', 'Yanıt bekliyor', 'Sorumlu', 'Sonuç', 'Sonuç kaynağı', 'Neden', 'Tutar', 'Para birimi'];
+    const head = ['Müşteri', 'Telefon', 'Başlatan', 'İlk mesaj', 'Son hareket', 'Gelen', 'Giden', 'Otomatik', 'İlk yanıt (dk)', 'İlk yanıt mesai içi (dk)', 'Ort. yanıt (dk)', 'Yanıt bekliyor', 'Sorumlu', 'Sonuç', 'Sonuç kaynağı', 'Neden', 'Tutar', 'Para birimi', 'Konu', 'Özet (yapay zekâ)'];
     const lines = [head.join(';')];
     for (const x of r.rows) {
       lines.push([x.name, '+' + x.phone, x.initiator === 'customer' ? 'Müşteri' : 'Biz', fmtTs(x.first_at), fmtTs(x.last_at), x.in, x.out, x.auto,
         x.first_rt_min ?? '', x.first_rt_biz_min ?? '', x.avg_rt_min ?? '', x.waiting_since ? fmtTs(x.waiting_since) : '', x.owner_name,
-        OUTCOMES[x.outcome], x.outcome_via, x.outcome_reason, x.amount ?? '', x.amount != null ? x.currency : ''].map(csvCell).join(';'));
+        OUTCOMES[x.outcome], x.outcome_via, x.outcome_reason, x.amount ?? '', x.amount != null ? x.currency : '', TOPICS[x.ai_topic] || '', x.ai_summary].map(csvCell).join(';'));
     }
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="sohbet-raporu-${r.from}_${r.to}.csv"`);

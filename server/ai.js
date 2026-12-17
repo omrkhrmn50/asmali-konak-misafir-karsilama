@@ -1,0 +1,255 @@
+/**
+ * Yapay zekâ ile sohbet analizi (Claude API).
+ *
+ * Her WhatsApp sohbeti için Claude'a konuşma dökümü gönderilir; dönen yapılandırılmış sonuç saklanır ve
+ * Sohbet Raporu'nda kullanılır:
+ *  - sohbetin durumu: bitti / bizden yanıt bekleniyor / müşteriden yanıt bekleniyor
+ *  - müşterinin hangi mesajları yanıt gerektirmiyordu (teşekkür, "tamam", bilgi verme …)
+ *  - sonuç (satış / görüşme / kayıp / boş / satış dışı), tutar, neden
+ *  - konu, kısa özet, müşteri memnuniyeti
+ *
+ * Gizlilik: telefon numarası gönderilmez; yalnızca mesaj metinleri, saatleri ve kimin yazdığı gider.
+ * Analiz, sohbet 10 dakika sessiz kaldıktan sonra yapılır; yeni mesaj gelirse sohbet yeniden analiz edilir.
+ */
+import Anthropic from '@anthropic-ai/sdk';
+import { db, getSetting, setSetting } from './db.js';
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS conversation_ai (
+    conversation_id INTEGER PRIMARY KEY,
+    last_msg_id     INTEGER NOT NULL DEFAULT 0,      -- analizin kapsadığı son chat_messages.id
+    data            TEXT NOT NULL DEFAULT '{}',      -- { summary, topic, status, outcome, outcome_reason, amount, currency, sentiment, noreply_ids[] }
+    model           TEXT NOT NULL DEFAULT '',
+    input_tokens    INTEGER NOT NULL DEFAULT 0,
+    output_tokens   INTEGER NOT NULL DEFAULT 0,
+    error           TEXT,
+    analyzed_at     TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE TABLE IF NOT EXISTS ai_usage (
+    month         TEXT PRIMARY KEY,                  -- YYYY-MM
+    calls         INTEGER NOT NULL DEFAULT 0,
+    input_tokens  INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd      REAL NOT NULL DEFAULT 0
+  );
+`);
+
+export const MODELS = {
+  'claude-opus-5-5': { label: 'Claude Opus 5.5 (en isabetli)', in: 4, out: 20 },
+  'claude-sonnet-5-5': { label: 'Claude Sonnet 5.5 (dengeli)', in: 2, out: 10 },
+  'claude-haiku-5-5': { label: 'Claude Haiku 5.5 (en ekonomik)', in: 0.1, out: 0.5 },
+};
+export const DEFAULT_MODEL = 'claude-opus-5-5';
+export const TOPICS = {
+  konaklama: 'Konaklama / rezervasyon', etkinlik: 'Etkinlik / MICE / düğün', restoran: 'Restoran / yemek', transfer_tur: 'Transfer / tur / aktivite',
+  mevcut_misafir: 'Mevcut misafir talebi', bilgi: 'Genel bilgi', sikayet: 'Şikâyet', satis_disi: 'İş başvurusu / tedarikçi / diğer', diger: 'Diğer',
+};
+const QUIET_MS = 10 * 60 * 1000;   // son mesajdan bu kadar sonra analiz et (sohbet otursun)
+const MAX_MSGS = 120;
+
+const enabled = () => getSetting('ai_enabled') === '1' && !!getSetting('ai_api_key');
+const modelId = () => (MODELS[getSetting('ai_model')] ? getSetting('ai_model') : DEFAULT_MODEL);
+
+const SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'topic', 'status', 'outcome', 'outcome_reason', 'amount', 'currency', 'sentiment', 'noreply'],
+  properties: {
+    summary: { type: 'string', description: 'Sohbetin Türkçe tek cümlelik özeti (en fazla 25 kelime). Kişisel veri (telefon, e-posta, kart) yazma.' },
+    topic: { type: 'string', enum: Object.keys(TOPICS) },
+    status: { type: 'string', enum: ['concluded', 'awaiting_hotel', 'awaiting_customer'], description: 'Sohbetin ŞU ANKİ durumu.' },
+    outcome: { type: 'string', enum: ['sold', 'negotiation', 'lost', 'empty', 'other', 'open'] },
+    outcome_reason: { type: 'string', description: 'Satış olmadıysa nedeni (Türkçe, kısa); diğer durumlarda boş.' },
+    amount: { type: 'number', description: 'Satış/teklif tutarı sohbette açıkça geçiyorsa; yoksa 0.' },
+    currency: { type: 'string', description: 'EUR, TRY, USD, GBP veya boş.' },
+    sentiment: { type: 'string', enum: ['positive', 'neutral', 'negative'] },
+    noreply: { type: 'array', items: { type: 'integer' }, description: 'Otelden yanıt GEREKTİRMEYEN müşteri mesajlarının numaraları.' },
+  },
+};
+
+const SYSTEM = `Sen bir otelin (Kapadokya) WhatsApp satış ve rezervasyon hattındaki yazışmaları değerlendiren kalite analistisin.
+Sana bir sohbetin dökümü verilir. Her satır: [numara] tarih saat · YAZAN: mesaj. YAZAN = MÜŞTERİ, OTEL (personel) veya OTEL-OTOMATİK (sistemin otomatik karşılama/toplu mesajı; personel yanıtı sayılmaz).
+
+Görevlerin:
+1) noreply: Müşterinin, otelden yanıt GEREKTİRMEYEN mesajlarının numaralarını listele. Örnekler: teşekkür, "tamam/tamamdır", onay, selamlaşma kapanışı, emoji/çıkartma, otelin sorusuna verilen ve konuyu kapatan bilgi ("Cuma'ya kadar ödemeyi yaparız, haber veririz"), dekont/belge gönderip "bilginize" demesi.
+   Soru soran, talep bildiren, fiyat/müsaitlik/teklif isteyen, şikâyet eden ya da otelin bir sonraki adımı atmasını bekleyen mesajlar yanıt GEREKTİRİR; bunları listeye koyma. Emin değilsen yanıt gerektirir say.
+2) status: concluded = konuşma doğal olarak kapanmış, kimse kimseden bir şey beklemiyor; awaiting_hotel = müşterinin yanıt bekleyen bir sorusu/talebi var ve otel henüz cevap vermedi; awaiting_customer = otel cevap vermiş, müşterinin dönüşü bekleniyor (ör. teklif gönderildi).
+3) outcome: sold = rezervasyon/satış kesinleşti (ödeme, dekont, "rezervasyonunuz onaylandı/konfirme" vb.); negotiation = teklif/fiyat verildi, karar bekleniyor; lost = müşteri vazgeçti, başka yeri seçti, fiyat/müsaitlik nedeniyle olmadı; empty = sadece bilgi sordu, iletişim satışa ilerlemeden kesildi; other = satış konusu değil (mevcut misafirin konaklama sırasındaki talepleri, iş başvurusu, tedarikçi, yanlış numara, reklam); open = yeni başladı, henüz değerlendirilemez.
+   Mevcut rezervasyonu olan misafirin ek talebi (transfer, tur, restoran) satış olduysa sold, değilse other.
+4) amount/currency: yalnızca sohbette açıkça geçen kesinleşmiş satış ya da verilen teklif tutarı; yoksa 0 ve boş.
+5) summary: Türkçe, tek cümle, en fazla 25 kelime.
+Yalnızca istenen JSON'u döndür.`;
+
+function transcript(msgs) {
+  const p = (n) => String(n).padStart(2, '0');
+  return msgs.map((m, i) => {
+    const d = new Date(m.ts);
+    const who = m.direction === 'in' ? 'MÜŞTERİ' : ['auto', 'welcome', 'campaign', 'test'].includes(m.source) ? 'OTEL-OTOMATİK' : 'OTEL';
+    const media = m.media_type ? `[${{ image: 'fotoğraf', video: 'video', audio: 'ses kaydı', document: 'belge', sticker: 'çıkartma' }[m.media_type] || m.media_type}${m.media_name ? ': ' + m.media_name : ''}] ` : '';
+    const body = String(m.body || '').replace(/\s+/g, ' ').slice(0, 1500);
+    return `[${i + 1}] ${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())} · ${who}: ${media}${body}`;
+  }).join('\n');
+}
+
+function recordUsage(model, usage) {
+  const m = MODELS[model] || MODELS[DEFAULT_MODEL];
+  const inTok = (usage?.input_tokens || 0) + (usage?.cache_creation_input_tokens || 0) + (usage?.cache_read_input_tokens || 0);
+  const outTok = usage?.output_tokens || 0;
+  const cost = (inTok * m.in + outTok * m.out) / 1e6;
+  const month = new Date().toISOString().slice(0, 7);
+  db.prepare(`INSERT INTO ai_usage(month, calls, input_tokens, output_tokens, cost_usd) VALUES(?, 1, ?, ?, ?)
+              ON CONFLICT(month) DO UPDATE SET calls = calls + 1, input_tokens = input_tokens + excluded.input_tokens, output_tokens = output_tokens + excluded.output_tokens, cost_usd = cost_usd + excluded.cost_usd`)
+    .run(month, inTok, outTok, cost);
+  return { inTok, outTok };
+}
+
+/**
+ * Claude'a tek istek: yapılandırılmış (JSON şemalı) çıktı, düşük effort.
+ * Güvenlik sınıflandırıcısı reddederse sunucu tarafı yedek model devreye girer (fallbacks: 'default');
+ * hesap/bölge bu beta özelliği kabul etmezse yedeksiz tekrar denenir.
+ */
+let fallbackOk = true;
+async function ask(client, model, content) {
+  const params = { model, max_tokens: 4000, system: SYSTEM, output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } }, messages: [{ role: 'user', content }] };
+  if (fallbackOk) {
+    try { return await client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }); }
+    catch (e) { if (!(e instanceof Anthropic.BadRequestError && /fallback/i.test(e.message || ''))) throw e; fallbackOk = false; }
+  }
+  return client.messages.create(params);
+}
+
+/** Tek sohbeti analiz eder ve kaydeder. */
+export async function analyzeConversation(conversationId) {
+  const apiKey = getSetting('ai_api_key');
+  if (!apiKey) throw new Error('Yapay zekâ API anahtarı girilmemiş');
+  const msgs = db.prepare(`SELECT * FROM (SELECT id, direction, source, body, media_type, media_name, ts FROM chat_messages
+                           WHERE conversation_id = ? AND status != 'failed' ORDER BY ts DESC, id DESC LIMIT ?) ORDER BY ts, id`).all(conversationId, MAX_MSGS);
+  if (!msgs.length) return null;
+  const lastId = Math.max(...msgs.map((m) => m.id));
+  const model = modelId();
+  const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 120000 });
+  try {
+    const res = await ask(client, model, `Sohbet dökümü (${msgs.length} mesaj${msgs.length === MAX_MSGS ? ', yalnızca son mesajlar' : ''}):\n\n${transcript(msgs)}`);
+    const { inTok, outTok } = recordUsage(res.model || model, res.usage);
+    if (res.stop_reason === 'refusal') throw new Error('Model bu sohbeti değerlendirmeyi reddetti');
+    if (res.stop_reason === 'max_tokens') throw new Error('Yanıt yarıda kesildi');
+    const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+    const out = JSON.parse(text);
+    const noreplyIds = (out.noreply || []).map((n) => msgs[n - 1]).filter((m) => m && m.direction === 'in').map((m) => m.id);
+    const data = { summary: out.summary, topic: out.topic, status: out.status, outcome: out.outcome, outcome_reason: out.outcome_reason || '',
+      amount: Number(out.amount) || 0, currency: out.currency || '', sentiment: out.sentiment, noreply_ids: noreplyIds };
+    db.prepare(`INSERT INTO conversation_ai(conversation_id, last_msg_id, data, model, input_tokens, output_tokens, error, analyzed_at)
+                VALUES(?, ?, ?, ?, ?, ?, NULL, datetime('now','localtime'))
+                ON CONFLICT(conversation_id) DO UPDATE SET last_msg_id = excluded.last_msg_id, data = excluded.data, model = excluded.model,
+                  input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens, error = NULL, analyzed_at = excluded.analyzed_at`)
+      .run(conversationId, lastId, JSON.stringify(data), res.model || model, inTok, outTok);
+    setSetting('ai_last_error', '');
+    return data;
+  } catch (e) {
+    let msg = e?.message || String(e);
+    if (e instanceof Anthropic.AuthenticationError) msg = 'API anahtarı geçersiz';
+    else if (e instanceof Anthropic.PermissionDeniedError) msg = 'API anahtarının bu modele yetkisi yok';
+    else if (e instanceof Anthropic.RateLimitError) msg = 'Hız sınırı aşıldı, biraz sonra tekrar denenecek';
+    else if (e instanceof Anthropic.BadRequestError && /credit/i.test(msg)) msg = 'Anthropic hesabında kredi yok';
+    else if (e instanceof Anthropic.APIError) msg = `API hatası ${e.status || ''}: ${msg}`.trim();
+    db.prepare(`INSERT INTO conversation_ai(conversation_id, error) VALUES(?, ?) ON CONFLICT(conversation_id) DO UPDATE SET error = excluded.error`).run(conversationId, msg.slice(0, 300));
+    setSetting('ai_last_error', msg.slice(0, 300));
+    throw new Error(msg);
+  }
+}
+
+/** Raporda kullanılacak analizler: conversation_id → { ...data, last_msg_id, fresh } */
+export function aiMap() {
+  const map = new Map();
+  let rows = [];
+  try { rows = db.prepare(`SELECT conversation_id, last_msg_id, data FROM conversation_ai WHERE last_msg_id > 0`).all(); } catch { return map; }
+  for (const r of rows) { try { map.set(r.conversation_id, { ...JSON.parse(r.data), last_msg_id: r.last_msg_id }); } catch {} }
+  return map;
+}
+
+// ───────── Arka plan kuyruğu ─────────
+const queue = [];
+const queued = new Set();
+const job = { running: false, done: 0, failed: 0, total: 0, current: null };
+
+function enqueue(ids) {
+  let n = 0;
+  for (const id of ids) if (!queued.has(id)) { queued.add(id); queue.push(id); n++; }
+  job.total += n;
+  run();
+  return n;
+}
+async function run() {
+  if (job.running) return;
+  job.running = true;
+  try {
+    while (queue.length && enabled()) {
+      const id = queue.shift();
+      job.current = id;
+      try { await analyzeConversation(id); job.done++; }
+      catch (e) {
+        job.failed++;
+        if (/anahtar|yetki|kredi/i.test(e.message)) { queue.length = 0; queued.clear(); break; }   // kalıcı hata: kuyruğu boşalt
+        if (/Hız sınırı/.test(e.message)) await new Promise((r) => setTimeout(r, 20000));
+      }
+      queued.delete(id);
+    }
+  } finally {
+    job.running = false; job.current = null;
+    if (!queue.length) { job.total = 0; job.done = 0; job.failed = 0; }
+  }
+}
+
+/** Analizi eksik ya da eskimiş (yeni mesaj gelmiş) sohbetler. */
+function staleConversations({ fromMs = Date.now() - 90 * 86400e3, toMs = Date.now() + 86400e3, force = false, limit = 500 } = {}) {
+  return db.prepare(`
+    SELECT c.id FROM conversations c
+    JOIN (SELECT conversation_id, MAX(id) mid, MAX(ts) mts FROM chat_messages GROUP BY conversation_id) m ON m.conversation_id = c.id
+    LEFT JOIN conversation_ai a ON a.conversation_id = c.id
+    WHERE m.mts >= ? AND m.mts < ? AND m.mts < ? AND (? = 1 OR a.conversation_id IS NULL OR a.last_msg_id < m.mid)
+    ORDER BY m.mts DESC LIMIT ?`).all(fromMs, toMs, Date.now() - QUIET_MS, force ? 1 : 0, limit).map((r) => r.id);
+}
+
+export function startAi() {
+  // 5 dakikada bir: yeni mesaj almış ve 10 dakikadır sessiz sohbetleri analiz et
+  setInterval(() => { if (enabled() && !job.running) enqueue(staleConversations({ fromMs: Date.now() - 30 * 86400e3, limit: 20 })); }, 5 * 60 * 1000);
+}
+
+const localMs = (d) => { const [y, m, day] = d.split('-').map(Number); return new Date(y, m - 1, day).getTime(); };
+
+export function registerRoutes(app) {
+  app.get('/api/ai/status', (_req, res) => {
+    const month = new Date().toISOString().slice(0, 7);
+    const u = db.prepare(`SELECT * FROM ai_usage WHERE month = ?`).get(month) || { calls: 0, input_tokens: 0, output_tokens: 0, cost_usd: 0 };
+    const analyzed = db.prepare(`SELECT COUNT(*) n FROM conversation_ai WHERE last_msg_id > 0`).get().n;
+    res.json({ enabled: enabled(), configured: !!getSetting('ai_api_key'), model: modelId(), models: MODELS, last_error: getSetting('ai_last_error') || '',
+      queue: { running: job.running, pending: queue.length, done: job.done, failed: job.failed, total: job.total }, analyzed, usage: { month, ...u } });
+  });
+  // Seçili dönemdeki sohbetleri analiz kuyruğuna al (force: zaten analiz edilmişleri de yeniden)
+  app.post('/api/ai/analyze', (req, res) => {
+    if (!enabled()) return res.status(400).json({ error: 'Yapay zekâ kapalı ya da API anahtarı girilmemiş (Ayarlar → Yapay Zekâ)' });
+    const b = req.body || {};
+    const isD = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+    const fromMs = isD(b.from) ? localMs(b.from) : Date.now() - 30 * 86400e3;
+    const toMs = isD(b.to) ? localMs(b.to) + 86400e3 : Date.now() + 86400e3;
+    const ids = b.conversation_id ? [Number(b.conversation_id)] : staleConversations({ fromMs, toMs, force: !!b.force, limit: 1000 });
+    res.json({ queued: enqueue(ids) });
+  });
+  // Bağlantı testi: küçük bir örnek sohbeti analiz ettirir (kayıt tutmaz)
+  app.post('/api/ai/test', async (_req, res) => {
+    const apiKey = getSetting('ai_api_key');
+    if (!apiKey) return res.status(400).json({ error: 'API anahtarı girilmemiş' });
+    try {
+      const client = new Anthropic({ apiKey, maxRetries: 1, timeout: 60000 });
+      const r = await ask(client, modelId(), 'Sohbet dökümü (3 mesaj):\n\n[1] 10.12.2026 10:00 · MÜŞTERİ: Merhaba, 20-22 Aralık 2 kişi oda var mı?\n[2] 10.12.2026 10:05 · OTEL: Merhaba, müsaitliğimiz var; gecelik 150 EUR.\n[3] 10.12.2026 10:07 · MÜŞTERİ: Tamamdır teşekkürler');
+      recordUsage(r.model || modelId(), r.usage);
+      const out = JSON.parse(r.content.filter((b) => b.type === 'text').map((b) => b.text).join(''));
+      setSetting('ai_last_error', '');
+      res.json({ ok: true, model: r.model, result: out });
+    } catch (e) {
+      const msg = e instanceof Anthropic.AuthenticationError ? 'API anahtarı geçersiz' : e?.message || String(e);
+      setSetting('ai_last_error', msg.slice(0, 300));
+      res.status(400).json({ error: msg });
+    }
+  });
+}

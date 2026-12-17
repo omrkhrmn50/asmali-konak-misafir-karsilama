@@ -77,12 +77,28 @@ function ewCard(s) {
     <div class="actions" style="margin-top:10px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" type="submit">Kaydet</button><button type="button" class="btn btn-sm" data-act="ew-test">Bağlantıyı test et</button><button type="button" class="btn btn-sm" data-act="ew-import">Oda tiplerini içe aktar</button><button type="button" class="btn btn-sm" data-act="ew-sync">Rezervasyonları şimdi eşitle</button></div>
     <div id="ew-result" class="small" style="margin-top:10px"></div></form>`;
 }
+async function aiCard(s) {
+  let st = null; try { st = await api('/ai/status'); } catch {}
+  const on = s.ai_enabled === '1';
+  const models = st?.models || { 'claude-opus-5-5': { label: 'Claude Opus 5.5' } };
+  return `<form class="card" id="ai-form"><div class="card-head"><h2>Yapay Zekâ · sohbet analizi</h2>${badge(on && st?.configured ? (st.last_error ? 'failed' : 'sent') : 'cancelled', on && st?.configured ? (st.last_error ? 'Hata' : 'Açık') : 'Kapalı')}</div>
+    <p class="muted small" style="margin-bottom:12px">Claude (Anthropic) her sohbeti okuyup sohbetin bitip bitmediğini, müşterinin hangi mesajlarının gerçekten yanıt beklediğini, sonucu (satış / kayıp / boş), konusunu ve kısa özetini çıkarır; <b>Sohbet Raporu</b> bunu kullanır.
+      Sohbet 10 dakika sessiz kalınca otomatik analiz edilir. Anthropic'e yalnızca mesaj metinleri ve saatleri gider, telefon numarası gönderilmez. API anahtarı <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a> → API Keys'ten alınır; kullanım Anthropic hesabınıza faturalanır.</p>
+    <div class="switch-row" style="padding-top:0"><div><b>Yapay zekâ analizini aç</b><span>Raporda sohbet sonu, yanıt bekleyenler ve sonuç yapay zekâ ile belirlenir.</span></div><button type="button" class="switch ${on ? 'on' : ''}" id="ai-switch"></button></div>
+    <div class="form-grid" style="margin-top:12px">
+      <div class="field"><label>API anahtarı</label><input class="input" type="password" name="ai_api_key" value="${esc(s.ai_api_key || '')}" placeholder="sk-ant-… (değiştirmek için yazın)" autocomplete="new-password"></div>
+      <div class="field"><label>Model</label><select class="input" name="ai_model">${Object.entries(models).map(([k, m]) => `<option value="${k}" ${(s.ai_model || 'claude-opus-5-5') === k ? 'selected' : ''}>${esc(m.label)}${m.in != null ? ` · $${m.in}/$${m.out} (1M token)` : ''}</option>`).join('')}</select></div>
+    </div>
+    ${st ? `<div class="small muted" style="margin:10px 0">${st.analyzed} sohbet analiz edildi · bu ay ${st.usage.calls} istek, ~$${Number(st.usage.cost_usd || 0).toFixed(2)}${st.queue.pending || st.queue.running ? ` · <b>kuyrukta ${st.queue.pending}</b>` : ''}${st.last_error ? ` · <span style="color:var(--red)">${esc(st.last_error)}</span>` : ''}</div>` : ''}
+    <div class="actions" style="margin-top:10px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" type="submit">Kaydet</button><button type="button" class="btn btn-sm" data-act="ai-test">Bağlantıyı test et</button><button type="button" class="btn btn-sm" data-act="ai-run">Son 30 günü analiz et</button></div>
+    <div id="ai-result" class="small" style="margin-top:10px"></div></form>`;
+}
 async function usersCard() {
   const slot = $('#settings-extra'); if (!slot) return;
   const admin = state.user?.role === 'admin';
   let list = [];
   if (admin) { try { list = await api('/users'); } catch {} }
-  slot.innerHTML = `${admin ? ewCard(state.settings) : ''}
+  slot.innerHTML = `${admin ? ewCard(state.settings) + (await aiCard(state.settings)) : ''}
     ${admin ? `<div class="card"><div class="card-head"><h2>Kullanıcılar</h2><span class="small muted">${list.length} hesap</span></div>
       <p class="muted small" style="margin-bottom:10px">Yönetici: her şey · Satış: gelen kutusu, talepler, rezervasyonlar, mesajlar · Resepsiyon: misafir karşılama, sohbet, takvim görüntüleme.</p>
       <div class="table-wrap"><table><tbody>${list.map((u) => `<tr class="${u.active ? '' : 'muted'}"><td><b>${esc(u.name)}</b><div class="small muted mono">${esc(u.username)}</div></td><td>${badge(u.role === 'admin' ? 'sent' : u.role === 'sales' ? 'queued' : 'pending', ROLES[u.role])}</td>
@@ -102,6 +118,16 @@ registerModule({
     if (route === 'home') homeSales();
     if (route === 'settings') {
       await usersCard();
+      const af = $('#ai-form');
+      if (af) {
+        $('#ai-switch').onclick = (e) => e.target.classList.toggle('on');
+        af.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const body = Object.fromEntries(new FormData(af).entries());
+          body.ai_enabled = $('#ai-switch').classList.contains('on') ? '1' : '0';
+          try { await api('/settings', { method: 'PUT', body }); state.settings = await api('/settings'); toast('Yapay zekâ ayarları kaydedildi', 'ok'); hooks.navigate(); } catch (err) { toast(err.message, 'err'); }
+        });
+      }
       const f = $('#ew-form'); if (!f) return;
       $('#ew-switch').onclick = (e) => e.target.classList.toggle('on');
       $('#ew-auto').onclick = (e) => e.target.classList.toggle('on');
@@ -114,6 +140,12 @@ registerModule({
     }
   },
   actions: {
+    'ai-test': async (el) => {
+      const box = $('#ai-result'); box.textContent = 'Örnek sohbet analiz ediliyor…'; el.disabled = true;
+      try { const r = await api('/ai/test', { method: 'POST' }); box.innerHTML = `<span style="color:var(--green)">Bağlantı başarılı</span> · ${esc(r.model)} · örnek sonuç: <i>${esc(r.result.summary)}</i> (durum: ${esc(r.result.status)}, sonuç: ${esc(r.result.outcome)})`; }
+      catch (e) { box.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`; } finally { el.disabled = false; }
+    },
+    'ai-run': async (el) => { el.disabled = true; try { const r = await api('/ai/analyze', { method: 'POST', body: {} }); toast(`${r.queued} sohbet analiz kuyruğuna alındı`, 'ok'); } catch (e) { toast(e.message, 'err'); } finally { el.disabled = false; } },
     'ew-test': async (el) => {
       const box = $('#ew-result'); box.textContent = 'Bağlanılıyor…'; el.disabled = true;
       try { const r = await api('/elektraweb/test', { method: 'POST' }); box.innerHTML = `<span style="color:var(--green)">Giriş başarılı</span> · ${esc(r.name || '')} · izinli otel: ${esc((r.allowed_hotel_ids || []).join(', ') || '—')}<br>Oda tipleri: ${r.room_types.length ? r.room_types.map((t) => `${esc(t.name)} (${t.id})`).join(', ') : esc(r.room_types_error || 'yok')}`; }

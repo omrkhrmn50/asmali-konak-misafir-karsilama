@@ -265,7 +265,9 @@ const DEFAULT_SETTINGS = {
   ew_enabled: '0',                   // Elektraweb PMS entegrasyonu
   ew_hotel_id: '', ew_usercode: '', ew_password: '', ew_apikey: '',
   ew_currency: '',                   // boşsa default_currency
-  ew_auto_sync: '1',                 // 30 dk'da bir PMS rezervasyonlarını eşitle
+  ew_auto_sync: '1',
+  ai_enabled: '0',                   // yapay zekâ ile sohbet analizi (Claude API)
+  ai_api_key: '', ai_model: 'claude-opus-5-5', ai_last_error: '',                 // 30 dk'da bir PMS rezervasyonlarını eşitle
   ew_last_sync: '', ew_last_error: '',
   session_secret: crypto.randomBytes(32).toString('hex'),
   seed_version: '0',

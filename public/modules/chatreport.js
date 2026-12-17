@@ -25,7 +25,10 @@ export function dur(min) {
 }
 const speedCls = (min) => (min == null ? '' : min <= 15 ? 'sp-good' : min <= 60 ? 'sp-mid' : 'sp-bad');
 const dt = (ms) => { if (!ms) return '—'; const d = new Date(ms); const p = (n) => String(n).padStart(2, '0'); return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${String(d.getFullYear()).slice(2)} ${p(d.getHours())}:${p(d.getMinutes())}`; };
-export const outBadge = (k, manual) => `<span class="o-badge ${OUT[k]?.cls || ''}" title="${manual ? 'Elle işaretlendi' : 'Otomatik belirlendi'}">${esc(OUT[k]?.short || k)}${manual ? '' : ' <i>oto</i>'}</span>`;
+export const outBadge = (k, manual, ai) => `<span class="o-badge ${OUT[k]?.cls || ''}" title="${manual ? 'Elle işaretlendi' : ai ? 'Yapay zekâ değerlendirmesi' : 'Otomatik belirlendi'}">${esc(OUT[k]?.short || k)}${manual ? '' : ai ? ' <i>YZ</i>' : ' <i>oto</i>'}</span>`;
+const SENT = { positive: ['🙂', 'Memnun'], neutral: ['😐', 'Nötr'], negative: ['🙁', 'Memnun değil'] };
+const TOPIC = { konaklama: 'Konaklama', etkinlik: 'Etkinlik / MICE', restoran: 'Restoran', transfer_tur: 'Transfer / tur', mevcut_misafir: 'Mevcut misafir', bilgi: 'Bilgi', sikayet: 'Şikâyet', satis_disi: 'Satış dışı', diger: 'Diğer' };
+let aiPoll = null;
 const kpi = (label, value, sub = '', cls = '') => `<div class="card stat cr-kpi"><div class="label">${label}</div><div class="value ${cls}">${value}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>`;
 const qs = () => new URLSearchParams(Object.entries({ from: S.from, to: S.to, user: S.user, outcome: S.outcome, group: S.group }).filter(([, v]) => v)).toString();
 
@@ -58,18 +61,19 @@ function tableHtml() {
   const th = (k, l, cls = '') => `<th class="sortable ${cls} ${S.sort === k ? 'on' : ''}" data-act="cr-sort" data-k="${k}">${l}${S.sort === k ? (S.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
   return `<table class="cr-table"><thead><tr>${th('name', 'Müşteri')}${th('first_at', 'İlk mesaj')}${th('last_at', 'Son hareket')}${th('in', 'Mesaj', 'num')}${th('first_rt_min', 'İlk yanıt', 'num')}${th('avg_rt_min', 'Ort. yanıt', 'num')}${th('owner_name', 'Sorumlu')}${th('outcome', 'Sonuç')}${th('amount', 'Tutar', 'num')}</tr></thead>
     <tbody>${rows.map((r) => `<tr>
-      <td><a href="#inbox?c=${r.id}"><b>${esc(r.name || fmtPhone(r.phone))}</b></a><div class="small muted mono">${r.name ? esc(fmtPhone(r.phone)) + ' · ' : ''}${r.initiator === 'customer' ? 'müşteri yazdı' : 'biz yazdık'}</div></td>
+      <td><a href="#inbox?c=${r.id}"><b>${esc(r.name || fmtPhone(r.phone))}</b></a>${r.ai_sentiment ? ` <span title="${SENT[r.ai_sentiment]?.[1] || ''}">${SENT[r.ai_sentiment]?.[0] || ''}</span>` : ''}<div class="small muted mono">${r.name ? esc(fmtPhone(r.phone)) + ' · ' : ''}${r.initiator === 'customer' ? 'müşteri yazdı' : 'biz yazdık'}${r.ai_topic ? ' · ' + esc(TOPIC[r.ai_topic] || r.ai_topic) : ''}</div>${r.ai_summary ? `<div class="cr-sum">${esc(r.ai_summary)}${r.ai_fresh ? '' : ' <span class="muted">(yeni mesaj var, yeniden analiz edilecek)</span>'}</div>` : ''}</td>
       <td class="small">${dt(r.first_at)}</td><td class="small">${dt(r.last_at)}</td>
       <td class="num small">${r.in} <span class="muted">/ ${r.out}${r.auto ? ` +${r.auto} oto` : ''}</span></td>
       <td class="num"><span class="sp ${speedCls(r.first_rt_min)}">${r.first_rt_min != null ? dur(r.first_rt_min) : r.new_in_period && r.initiator === 'customer' ? '<span class="sp sp-bad">yanıtsız</span>' : '—'}</span>${r.first_rt_biz_min != null && r.first_rt_biz_min !== r.first_rt_min ? `<div class="small muted">mesai: ${dur(r.first_rt_biz_min)}</div>` : ''}</td>
       <td class="num"><span class="sp ${speedCls(r.avg_rt_min)}">${dur(r.avg_rt_min)}</span>${r.waiting_since ? `<div class="small" style="color:var(--red)">bekliyor · ${dt(r.waiting_since)}</div>` : ''}</td>
       <td class="small">${esc(r.owner_name)}</td>
-      <td><button class="o-btn" data-act="cr-outcome" data-id="${r.id}" title="${esc(r.outcome_via)}">${outBadge(r.outcome, r.outcome_manual)}</button>${r.outcome_reason ? `<div class="small muted">${esc(r.outcome_reason)}</div>` : ''}</td>
+      <td><button class="o-btn" data-act="cr-outcome" data-id="${r.id}" title="${esc(r.outcome_via)}">${outBadge(r.outcome, r.outcome_manual, r.outcome_ai)}</button>${r.outcome_reason ? `<div class="small muted">${esc(r.outcome_reason)}</div>` : ''}</td>
       <td class="num">${r.amount ? money(r.amount, r.currency) : '—'}</td></tr>`).join('') || `<tr><td colspan="9" class="empty small">Kayıt yok</td></tr>`}</tbody></table>`;
 }
 
 async function page() {
-  const [d, users, groups] = await Promise.all([api(`/reports/chats?${qs()}`), api('/users').catch(() => []), api('/groups').catch(() => [])]);
+  const [d, users, groups, ai] = await Promise.all([api(`/reports/chats?${qs()}`), api('/users').catch(() => []), api('/groups').catch(() => []), api('/ai/status').catch(() => null)]);
+  S.ai = ai;
   S.data = d;
   const K = d.kpi;
   const presets = [['Bugün', today(), today()], ['Son 7 gün', addDays(today(), -6), today()], ['Bu ay', today().slice(0, 8) + '01', today()], ['Son 30 gün', addDays(today(), -29), today()], ['Son 90 gün', addDays(today(), -89), today()], ['Bu yıl', today().slice(0, 4) + '-01-01', today()]];
@@ -94,6 +98,7 @@ async function page() {
       </div>
     </div>
 
+    ${aiBanner(d, ai)}
     <h3 class="cr-sec">Yanıt hızı</h3>
     <div class="grid grid-4">
       ${kpi('Sohbet', K.conversations, `${K.customer_started} müşteri başlattı · ${K.we_started} biz başlattık`)}
@@ -123,11 +128,15 @@ async function page() {
         <td class="num" style="color:var(--green)"><b>${s.sold}</b></td><td class="num">${s.lost}</td><td class="num">${s.empty}</td><td class="num">${s.conversion != null ? '%' + s.conversion : '—'}</td><td class="num small">${Object.entries(s.revenue).map(([c, v]) => money(v, c)).join('<br>') || '—'}</td></tr>`).join('') || '<tr><td colspan="11" class="empty small">Henüz panelden ya da telefondan yanıt yok</td></tr>'}</tbody></table></div>
       <p class="small muted" style="margin-top:8px">"Telefon (WhatsApp)": yanıt panel yerine doğrudan telefondaki WhatsApp'tan yazılmış. Bu güncellemeden önce panelden yazılan mesajlarda personel bilgisi tutulmadığı için onlar "Panel (eski kayıt)" görünür.</p></div>
 
+    ${d.byTopic?.length ? `<div class="grid grid-2 cr-grid"><div class="card"><div class="card-head"><h3>Konulara göre sohbetler</h3><span class="small muted">yapay zekâ</span></div>
+        ${hbars(d.byTopic, { label: (t) => t.label, value: (t) => t.n, fmt: (v, t) => `${v}${t.sold ? ` · <span style="color:var(--green)">${t.sold} satış</span>` : ''}`, color: () => 'var(--accent)' })}</div>
+      <div class="card"><div class="card-head"><h3>Müşteri memnuniyeti</h3><span class="small muted">yapay zekâ</span></div>
+        ${hbars([['positive', 'var(--green)'], ['neutral', '#8e8e93'], ['negative', 'var(--red)']].map(([k, c]) => ({ k, c, n: d.sentiment[k] })), { label: (x) => `${SENT[x.k][0]} ${SENT[x.k][1]}`, value: (x) => x.n, color: (x) => x.c })}</div></div>` : ''}
     ${d.lostReasons.length ? `<div class="card cr-card"><div class="card-head"><h3>Satış olmama nedenleri</h3></div>${hbars(d.lostReasons, { label: (x) => x.reason, value: (x) => x.n, color: () => 'var(--red)' })}</div>` : ''}
 
     <div class="card cr-card"><div class="card-head"><h3>Tüm sohbetler <span class="muted small">(${d.rows.length})</span></h3><input class="input no-print" id="cr-q" placeholder="İsim, numara veya personel ara" value="${esc(S.q)}" style="max-width:260px"></div>
       <div class="table-wrap" id="cr-table">${tableHtml()}</div>
-      <p class="small muted" style="margin-top:10px">Sonucu değiştirmek için sonuç etiketine tıklayın. <i>oto</i> yazanlar sistemin bağlı rezervasyon, MICE etkinliği ve talep kartından çıkardığı sonuçtur; hiçbir kayıt yoksa ve sohbette 7 gündür hareket yoksa "Boş sohbet" sayılır. Yanıt süresi: müşterinin mesajından personelin ilk yanıtına kadar geçen süre (otomatik yanıt sayılmaz). Bizim yanıtımızdan sonra gelen "teşekkürler, tamam, 👍" gibi kapanış mesajları ile kapatılan ya da sonucu işaretlenen sohbetler "yanıt bekliyor" sayılmaz. "Mesai içi" süre ${d.hours.start}:00–${d.hours.end}:00 dışındaki beklemeyi saymaz.</p>
+      <p class="small muted" style="margin-top:10px">Sonucu değiştirmek için sonuç etiketine tıklayın. <i>YZ</i> yazanlar yapay zekânın sohbeti okuyarak verdiği sonuçtur; <i>oto</i> yazanlar sistemin bağlı rezervasyon, MICE etkinliği ve talep kartından çıkardığı sonuçtur; hiçbir kayıt yoksa ve sohbette 7 gündür hareket yoksa "Boş sohbet" sayılır. Yanıt süresi: müşterinin mesajından personelin ilk yanıtına kadar geçen süre (otomatik yanıt sayılmaz). Yapay zekâ, müşterinin yanıt gerektirmeyen mesajlarını (teşekkür, onay, bilgi verme) ve sohbetin bitip bitmediğini belirler; bu mesajlar yanıt süresine girmez. Yapay zekâ analizi olmayan sohbetlerde "teşekkürler, tamam, 👍" gibi kapanış mesajları ile kapatılan ya da sonucu işaretlenen sohbetler "yanıt bekliyor" sayılmaz. "Mesai içi" süre ${d.hours.start}:00–${d.hours.end}:00 dışındaki beklemeyi saymaz.</p>
     </div>
   </div>`;
 }
@@ -163,11 +172,41 @@ export async function outcomeModal(convId, onDone) {
 
 const reload = () => { if (state.route === 'chatreport') hooks.navigate(); };
 
+function aiBanner(d, ai) {
+  const total = d.rows.length;
+  if (!ai || !ai.enabled) {
+    return `<div class="card cr-ai off no-print"><span class="cr-ai-ic">🤖</span><div><b>Yapay zekâ analizi kapalı.</b> Açıldığında Claude her sohbeti okuyup sohbetin bitip bitmediğini, gerçekten yanıt bekleyen mesajları, sonucu ve konuyu belirler; rapor çok daha isabetli olur.
+      ${state.user?.role === 'admin' ? '<a href="#settings">Ayarlar → Yapay Zekâ</a>' : 'Yöneticiniz Ayarlar → Yapay Zekâ bölümünden açabilir.'}</div></div>`;
+  }
+  const q = ai.queue;
+  const busy = q.running || q.pending;
+  return `<div class="card cr-ai no-print"><span class="cr-ai-ic">🤖</span><div style="flex:1"><b>Yapay zekâ analizi açık</b> · bu dönemdeki ${total} sohbetin <b>${d.ai.fresh}</b>'i güncel analizli${d.ai.analyzed > d.ai.fresh ? `, ${d.ai.analyzed - d.ai.fresh}'inde yeni mesaj var` : ''}.
+      ${busy ? `<div class="cr-prog"><i style="width:${q.total ? Math.round(100 * (q.done + q.failed) / q.total) : 5}%"></i></div><span class="small muted">Analiz ediliyor: ${q.done + q.failed} / ${q.total}${q.failed ? ` · ${q.failed} hata` : ''}</span>` : ''}
+      ${ai.last_error ? `<div class="small" style="color:var(--red)">Son hata: ${esc(ai.last_error)}</div>` : ''}</div>
+    ${busy ? '' : `<button class="btn btn-sm" data-act="cr-ai-run">Bu dönemi analiz et</button>${state.user?.role === 'admin' ? '<button class="btn btn-sm btn-ghost" data-act="cr-ai-run" data-force="1" title="Analizli sohbetleri de baştan değerlendirir">Tümünü yeniden</button>' : ''}`}</div>`;
+}
+function watchAi() {
+  clearInterval(aiPoll);
+  const q = S.ai?.queue;
+  if (!q || !(q.running || q.pending)) return;
+  aiPoll = setInterval(async () => {
+    if (state.route !== 'chatreport') { clearInterval(aiPoll); return; }
+    const st = await api('/ai/status').catch(() => null);
+    if (!st) return;
+    S.ai = st;
+    const done = !(st.queue.running || st.queue.pending);
+    if (done) { clearInterval(aiPoll); toast('Yapay zekâ analizi tamamlandı', 'ok'); reload(); return; }
+    const bar = document.querySelector('.cr-prog i'); if (bar && st.queue.total) bar.style.width = `${Math.round(100 * (st.queue.done + st.queue.failed) / st.queue.total)}%`;
+    const lbl = document.querySelector('.cr-prog + span'); if (lbl) lbl.textContent = `Analiz ediliyor: ${st.queue.done + st.queue.failed} / ${st.queue.total}`;
+  }, 4000);
+}
+
 registerModule({
   routes: [{ route: 'chatreport', label: 'Sohbet Raporu', icon: ICON, group: 'Yönetim', roles: ['admin', 'sales'] }],
   pages: { chatreport: page },
   afterRender(route) {
     if (route !== 'chatreport') return;
+    watchAi();
     const bind = (id, key) => { const el = $(id); if (el) el.onchange = (e) => { S[key] = e.target.value; reload(); }; };
     bind('#cr-user', 'user'); bind('#cr-outcome', 'outcome'); bind('#cr-group', 'group');
     const dates = () => { const f = $('#cr-from').value, t = $('#cr-to').value; if (f && t && f <= t) { S.from = f; S.to = t; reload(); } };
@@ -181,5 +220,10 @@ registerModule({
     'cr-sort': (el) => { const k = el.dataset.k; if (S.sort === k) S.dir = -S.dir; else { S.sort = k; S.dir = ['name', 'owner_name'].includes(k) ? 1 : -1; } $('#cr-table').innerHTML = tableHtml(); },
     'cr-outcome': (_el, id) => outcomeModal(id, reload),
     'cr-print': () => window.print(),
+    'cr-ai-run': async (el) => {
+      el.disabled = true;
+      try { const r = await api('/ai/analyze', { method: 'POST', body: { from: S.from, to: S.to, force: el.dataset.force === '1' } }); toast(r.queued ? `${r.queued} sohbet analiz ediliyor…` : 'Analiz edilecek yeni sohbet yok (son 10 dakikada yazışılanlar biraz sonra analiz edilir)', 'ok'); reload(); }
+      catch (e) { toast(e.message, 'err'); el.disabled = false; }
+    },
   },
 });
