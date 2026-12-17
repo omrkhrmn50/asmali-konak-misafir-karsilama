@@ -14,6 +14,7 @@ import * as rooms from './rooms.js';
 import * as users from './users.js';
 import * as reports from './reports.js';
 import * as chatReport from './chatreport.js';
+import * as reportPrint from './reportprint.js';
 import * as ai from './ai.js';
 import * as elektraweb from './elektraweb.js';
 import * as groups from './groups.js';
@@ -96,6 +97,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api', auth);
 users.registerRoutes(app);
 reports.registerRoutes(app);
+reportPrint.registerRoutes(app);
 chatReport.registerRoutes(app);
 ai.registerRoutes(app);
 elektraweb.registerRoutes(app);

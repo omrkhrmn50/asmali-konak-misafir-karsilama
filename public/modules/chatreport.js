@@ -86,7 +86,7 @@ async function page() {
   <div class="cr">
     <div class="print-only cr-print-head"><div><h1>${esc(state.settings.hotel_name || '')} · Sohbet Performans Raporu</h1><p>${fmtDate(d.from)} – ${fmtDate(d.to)}${filterNote ? ' · ' + esc(filterNote) : ''}</p></div><p class="small">Oluşturma: ${dt(Date.now())} · Mesai saatleri ${d.hours.start}:00–${d.hours.end}:00</p></div>
     <div class="page-head no-print"><div><h1>Sohbet Raporu</h1><p class="muted">${fmtDate(d.from)} – ${fmtDate(d.to)} · yanıt hızı ve sohbet sonuçları${filterNote ? ' · <b>' + esc(filterNote) + '</b>' : ''}</p></div>
-      <div class="actions"><button class="btn btn-sm" data-act="cr-print">🖨️ Yazdır / PDF</button><a class="btn btn-sm" href="/api/reports/chats.csv?${qs()}" download>⬇︎ Excel (CSV)</a></div></div>
+      <div class="actions"><a class="btn btn-sm btn-primary" href="/api/reports/chats/print?${qs()}" target="_blank" rel="noopener" title="Sunuma hazır, PDF olarak kaydedilebilen yönetici raporu">📄 Yönetici raporu</a><button class="btn btn-sm" data-act="cr-print">🖨️ Yazdır / PDF</button><a class="btn btn-sm" href="/api/reports/chats.csv?${qs()}" download>⬇︎ Excel (CSV)</a></div></div>
     <div class="card cr-filters no-print">
       <div class="segment">${presets.map(([l, f, t]) => `<button data-act="cr-range" data-f="${f}" data-t="${t}" class="${S.from === f && S.to === t ? 'active' : ''}">${l}</button>`).join('')}</div>
       <div class="cr-frow">
