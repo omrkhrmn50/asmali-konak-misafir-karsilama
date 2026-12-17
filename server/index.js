@@ -503,6 +503,7 @@ app.get('/api/settings', (_req, res) => {
 app.put('/api/settings', (req, res) => {
   try {
     const b = req.body || {};
+    if (b.ai_api_key != null && !/^•+$/.test(String(b.ai_api_key).trim())) b.ai_api_key = ai.cleanKey(b.ai_api_key);   // boşluk/satır sonu temizlenir, "…" gibi karakter varsa hata
     for (const k of PUBLIC_SETTINGS) if (k in b && !(SECRET_SETTINGS.includes(k) && (String(b[k]).trim() === '' || /^•+$/.test(String(b[k]).trim())))) setSetting(k, String(b[k]).trim());
     if (b.new_password) {
       if (String(b.new_password).length < 4) throw new Error('Şifre en az 4 karakter olmalı');

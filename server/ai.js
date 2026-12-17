@@ -64,8 +64,14 @@ const MAX_MSGS = 120;
 const enabled = () => getSetting('ai_enabled') === '1' && !!getSetting('ai_api_key');
 const provider = () => (PROVIDERS[getSetting('ai_provider')] ? getSetting('ai_provider') : providerOf(getSetting('ai_api_key')));   // elle seçilen ya da anahtardan
 const modelId = () => { const m = MODELS[getSetting('ai_model')]; return m && m.provider === provider() ? getSetting('ai_model') : PROVIDERS[provider()].default; };
+/** Yapıştırılan anahtarı temizler: boşluk ve satır sonları atılır; kalan geçersiz karakter (ör. kısaltma işareti "…") hata verir. */
+export function cleanKey(v) {
+  const k = String(v || '').replace(/[\s\u200B-\u200D\uFEFF]+/g, '');
+  if (/[^\x21-\x7E]/.test(k)) throw new Error('API anahtarında geçersiz karakter var (ör. "…"). Anahtar sitede kısaltılmış görünüyorsa o hâli çalışmaz: anahtarın tamamını kopyalayın ya da yeni bir anahtar üretip oluşturulduğu anda kopyalayın.');
+  return k;
+}
 function makeClient(retries = 2) {
-  const key = String(getSetting('ai_api_key') || '').trim();
+  const key = cleanKey(getSetting('ai_api_key'));
   if (provider() === 'evren') return new Anthropic({ apiKey: null, authToken: key, baseURL: PROVIDERS.evren.baseURL, maxRetries: retries, timeout: 180000 });
   return new Anthropic({ apiKey: key, maxRetries: retries, timeout: 120000 });
 }
