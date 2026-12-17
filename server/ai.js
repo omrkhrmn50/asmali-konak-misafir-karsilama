@@ -271,21 +271,25 @@ function enqueue(ids) {
   run();
   return n;
 }
+const WORKERS = 3;   // aynı anda analiz edilen sohbet sayısı (EVREN yanıtı yavaş; sıra beklememek için)
+async function worker() {
+  while (queue.length && enabled()) {
+    const id = queue.shift();
+    job.current = id;
+    try { await analyzeConversation(id); job.done++; }
+    catch (e) {
+      job.failed++;
+      if (/anahtar|yetki|kredi|şartları|erişim izni/i.test(e.message)) { queue.length = 0; queued.clear(); break; }   // kalıcı hata: kuyruğu boşalt
+      if (/Hız sınırı/.test(e.message)) await new Promise((r) => setTimeout(r, 20000));
+    }
+    queued.delete(id);
+  }
+}
 async function run() {
   if (job.running) return;
   job.running = true;
   try {
-    while (queue.length && enabled()) {
-      const id = queue.shift();
-      job.current = id;
-      try { await analyzeConversation(id); job.done++; }
-      catch (e) {
-        job.failed++;
-        if (/anahtar|yetki|kredi|şartları|erişim izni/i.test(e.message)) { queue.length = 0; queued.clear(); break; }   // kalıcı hata: kuyruğu boşalt
-        if (/Hız sınırı/.test(e.message)) await new Promise((r) => setTimeout(r, 20000));
-      }
-      queued.delete(id);
-    }
+    await Promise.all(Array.from({ length: WORKERS }, () => worker()));
   } finally {
     job.running = false; job.current = null;
     if (!queue.length) { job.total = 0; job.done = 0; job.failed = 0; }
