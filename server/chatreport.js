@@ -172,7 +172,7 @@ export function chatReport(q = {}) {
           const ms = m.ts - waiting, biz = businessMs(waiting, m.ts, hs, he);
           rts.push(ms); rtsBiz.push(biz);
           turns.push({ at: waiting, ms, biz, who, hour: new Date(waiting).getHours() });
-          if (firstRt == null && waiting === firstInTs) { firstRt = ms; firstRtBiz = biz; firstResponder = who; }
+          if (firstRt == null) { firstRt = ms; firstRtBiz = biz; firstResponder = who; }   // ilk yanıtlanan tur (ilk mesaj teşekkür vb. ise sonraki talep)
           responders.set(who, (responders.get(who) || 0) + 1);
         }
         waiting = null;
@@ -224,7 +224,7 @@ export function chatReport(q = {}) {
   const decided = eligible.filter((r) => ['sold', 'lost', 'empty'].includes(r.outcome));
 
   const buckets = BUCKETS.map(([label, max], i) => ({ label, n: firstMins.filter((m) => m <= max && (i === 0 || m > BUCKETS[i - 1][1])).length }));
-  buckets.push({ label: 'Yanıt verilmedi', n: list.filter((r) => r.first_rt_min == null && r.new_in_period).length });
+  buckets.push({ label: 'Yanıt verilmedi', n: list.filter((r) => r.first_rt_min == null && r.waiting_since).length });   // hiç yanıt almamış ve hâlâ yanıt bekleyen
 
   const byHour = Array.from({ length: 24 }, (_, h) => {
     const t = allTurns.filter((x) => x.hour === h);
