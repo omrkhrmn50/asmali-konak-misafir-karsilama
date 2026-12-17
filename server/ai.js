@@ -170,20 +170,28 @@ function parseResult(text) {
 const responseText = (res) => res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
 
 let fallbackOk = true;
+const busyUntil = {};
 async function ask(client, model, content) {
   if (MODELS[model]?.provider === 'evren') {
     // EVREN: Anthropic biçimli /v1/messages; şema ve beta özellikleri yok, düşünen modeller için geniş token bütçesi
     // Seçilen model doluysa (503/529) sıradaki EVREN modeline geçilir; kullanılan model res._model'de döner
-    const order = [model, ...Object.keys(MODELS).filter((k) => MODELS[k].provider === 'evren' && k !== model)];
+    // Yanıt vermeyen/dolu model 10 dk boyunca atlanır; böylece kuyruktaki her sohbet aynı modeli beklemez
+    const all = [model, ...Object.keys(MODELS).filter((k) => MODELS[k].provider === 'evren' && k !== model)];
+    const live = all.filter((m) => !(busyUntil[m] > Date.now()));
+    const order = live.length ? live : all;
     let last;
     for (const m of order) {
       try {
-        const res = await client.messages.create({ model: m, max_tokens: 8192, system: SYSTEM + JSON_RULES, messages: [{ role: 'user', content }] }, { maxRetries: 1 });
+        const res = await client.messages.create({ model: m, max_tokens: 8192, system: SYSTEM + JSON_RULES, messages: [{ role: 'user', content }] }, { maxRetries: 0, timeout: Number(process.env.AI_TIMEOUT_MS) || 90000 });
         res._model = m;
+        delete busyUntil[m];
         return res;
       } catch (e) {
         last = e;
-        if (!(e instanceof Anthropic.APIError && [503, 529].includes(e.status))) throw e;
+        const transient = e instanceof Anthropic.APIConnectionError   // zaman aşımı dahil
+          || (e instanceof Anthropic.APIError && (e.status >= 500 || e.status === 429));
+        if (!transient) throw e;
+        busyUntil[m] = Date.now() + 10 * 60e3;
       }
     }
     throw last;
