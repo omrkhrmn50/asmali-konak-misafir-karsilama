@@ -88,7 +88,7 @@ function makeClient(retries = 2) {
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'topic', 'status', 'outcome', 'outcome_reason', 'amount', 'currency', 'sentiment', 'noreply'],
+  required: ['summary', 'topic', 'status', 'outcome', 'outcome_reason', 'amount', 'currency', 'sentiment', 'noreply', 'internal'],
   properties: {
     summary: { type: 'string', description: 'Sohbetin Türkçe tek cümlelik özeti (en fazla 25 kelime). Kişisel veri (telefon, e-posta, kart) yazma.' },
     topic: { type: 'string', enum: Object.keys(TOPICS) },
@@ -99,6 +99,7 @@ const SCHEMA = {
     currency: { type: 'string', description: 'EUR, TRY, USD, GBP veya boş.' },
     sentiment: { type: 'string', enum: ['positive', 'neutral', 'negative'] },
     noreply: { type: 'array', items: { type: 'integer' }, description: 'Otelden yanıt GEREKTİRMEYEN müşteri mesajlarının numaraları.' },
+    internal: { type: 'boolean', description: 'Yazışan kişi otelin kendi personeli / iç birimi ise true (müşteri değil).' },
   },
 };
 
@@ -113,6 +114,7 @@ Görevlerin:
    Mevcut rezervasyonu olan misafirin ek talebi (transfer, tur, restoran) satış olduysa sold, değilse other.
 4) amount/currency: yalnızca sohbette açıkça geçen kesinleşmiş satış ya da verilen teklif tutarı; yoksa 0 ve boş.
 5) summary: Türkçe, tek cümle, en fazla 25 kelime.
+6) internal: Karşıdaki kişi müşteri değil de otelin KENDİ çalışanı ya da iç birimi ise true. İpuçları: kişi adında otelin adı veya "Muhasebe", "Resepsiyon", "Rezervasyon", "Satış", "Yönetim", "Kat Hizmetleri", "Şirket Hattı" gibi bir birim adı geçmesi; yazışmanın vardiya, folyo kontrolü, iç rapor, personel işleri, otel içi görev dağılımı gibi iç işler olması; personelin birbirine hitabı. Acenteler, tur şirketleri, tedarikçiler, misafirler ve iş başvurusu yapanlar personel DEĞİLDİR (false). Emin değilsen false.
 Yalnızca istenen JSON'u döndür.`;
 
 function transcript(msgs) {
@@ -148,7 +150,7 @@ const JSON_RULES = `
 ÇIKTI BİÇİMİ: Yalnızca tek bir JSON nesnesi yaz; öncesinde ya da sonrasında açıklama, markdown veya kod bloğu olmasın. Alanlar:
 {"summary": string, "topic": ${Object.keys(TOPICS).map((k) => `"${k}"`).join('|')}, "status": "concluded"|"awaiting_hotel"|"awaiting_customer",
  "outcome": "sold"|"negotiation"|"lost"|"empty"|"other"|"open", "outcome_reason": string, "amount": number, "currency": string,
- "sentiment": "positive"|"neutral"|"negative", "noreply": [yanıt gerektirmeyen müşteri mesajlarının numaraları]}`;
+ "sentiment": "positive"|"neutral"|"negative", "noreply": [yanıt gerektirmeyen müşteri mesajlarının numaraları], "internal": true|false}`;
 
 /** Modelin metin yanıtından JSON nesnesini ayıklar ve alanları doğrular. */
 function parseResult(text) {
@@ -166,6 +168,7 @@ function parseResult(text) {
     amount: Number(o.amount) || 0, currency: String(o.currency || '').slice(0, 5),
     sentiment: pick(o.sentiment, ['positive', 'neutral', 'negative'], 'neutral'),
     noreply: Array.isArray(o.noreply) ? o.noreply.map(Number).filter(Number.isInteger) : [],
+    internal: o.internal === true || o.internal === 'true',
   };
 }
 const responseText = (res) => res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
@@ -226,17 +229,19 @@ export async function analyzeConversation(conversationId) {
                            WHERE conversation_id = ? AND status != 'failed' ORDER BY ts DESC, id DESC LIMIT ?) ORDER BY ts, id`).all(conversationId, MAX_MSGS);
   if (!msgs.length) return null;
   const lastId = Math.max(...msgs.map((m) => m.id));
+  const conv = db.prepare(`SELECT name FROM conversations WHERE id = ?`).get(conversationId) || {};
   const model = modelId();
   const client = makeClient(2);
   try {
-    const res = await ask(client, model, `Sohbet dökümü (${msgs.length} mesaj${msgs.length === MAX_MSGS ? ', yalnızca son mesajlar' : ''}):\n\n${transcript(msgs)}`);
+    const hotel = getSetting('hotel_name') || '';
+    const res = await ask(client, model, `${hotel ? `Otel: ${hotel}\n` : ''}Karşıdaki kişinin WhatsApp adı: ${conv.name || '(isimsiz)'}\n\nSohbet dökümü (${msgs.length} mesaj${msgs.length === MAX_MSGS ? ', yalnızca son mesajlar' : ''}):\n\n${transcript(msgs)}`);
     const { inTok, outTok } = recordUsage(res._model || model, res.usage);
     if (res.stop_reason === 'refusal') throw new Error('Model bu sohbeti değerlendirmeyi reddetti');
     if (res.stop_reason === 'max_tokens') throw new Error('Yanıt yarıda kesildi');
     const out = parseResult(responseText(res));
     const noreplyIds = (out.noreply || []).map((n) => msgs[n - 1]).filter((m) => m && m.direction === 'in').map((m) => m.id);
     const data = { summary: out.summary, topic: out.topic, status: out.status, outcome: out.outcome, outcome_reason: out.outcome_reason || '',
-      amount: Number(out.amount) || 0, currency: out.currency || '', sentiment: out.sentiment, noreply_ids: noreplyIds };
+      amount: Number(out.amount) || 0, currency: out.currency || '', sentiment: out.sentiment, noreply_ids: noreplyIds, internal: !!out.internal };
     db.prepare(`INSERT INTO conversation_ai(conversation_id, last_msg_id, data, model, input_tokens, output_tokens, error, analyzed_at)
                 VALUES(?, ?, ?, ?, ?, ?, NULL, datetime('now','localtime'))
                 ON CONFLICT(conversation_id) DO UPDATE SET last_msg_id = excluded.last_msg_id, data = excluded.data, model = excluded.model,

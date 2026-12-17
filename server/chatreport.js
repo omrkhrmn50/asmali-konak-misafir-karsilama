@@ -137,7 +137,7 @@ export function chatReport(q = {}) {
   const msgStmt = db.prepare(`SELECT id, direction, source, ts, user_id, body, media_type FROM chat_messages WHERE conversation_id = ? AND status != 'failed' ORDER BY ts, id`);
 
   const rows = [], staffExcluded = [];
-  const isStaff = staffMatcher();
+  const isStaff = staffMatcher(ctx.ai);
   for (const c of convs) {
     // Personelin kendi numarasından yazdığı sohbetler rapora alınmaz
     const st = isStaff(c);
@@ -328,5 +328,5 @@ export function conversationOutcome(id) {
   const c = db.prepare(`SELECT c.*, (SELECT MAX(ts) FROM chat_messages m WHERE m.conversation_id = c.id) last_ts FROM conversations c WHERE c.id = ?`).get(id);
   if (!c) return null;
   const o = outcomeOf(c, loadContext());
-  return { key: o.key, label: OUTCOMES[o.key], manual: !!o.manual, reason: o.reason || '', amount: o.amount ?? null, currency: o.currency, via: o.via || '', staff: staffMatcher()(c) || false };
+  return { key: o.key, label: OUTCOMES[o.key], manual: !!o.manual, reason: o.reason || '', amount: o.amount ?? null, currency: o.currency, via: o.via || '', staff: staffMatcher(aiMap())(c) || false };
 }
