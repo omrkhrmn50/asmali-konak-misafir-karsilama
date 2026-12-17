@@ -110,6 +110,7 @@ Görevlerin:
 1) noreply: Müşterinin, otelden yanıt GEREKTİRMEYEN mesajlarının numaralarını listele. Örnekler: teşekkür, "tamam/tamamdır", onay, selamlaşma kapanışı, emoji/çıkartma, otelin sorusuna verilen ve konuyu kapatan bilgi ("Cuma'ya kadar ödemeyi yaparız, haber veririz"), dekont/belge gönderip "bilginize" demesi.
    Soru soran, talep bildiren, fiyat/müsaitlik/teklif isteyen, şikâyet eden ya da otelin bir sonraki adımı atmasını bekleyen mesajlar yanıt GEREKTİRİR; bunları listeye koyma. Emin değilsen yanıt gerektirir say.
 2) status: concluded = konuşma doğal olarak kapanmış, kimse kimseden bir şey beklemiyor; awaiting_hotel = müşterinin yanıt bekleyen bir sorusu/talebi var ve otel henüz cevap vermedi; awaiting_customer = otel cevap vermiş, müşterinin dönüşü bekleniyor (ör. teklif gönderildi).
+   ÖNEMLİ — şu durumlar otelden yanıt BEKLEMEZ (awaiting_hotel deme): reklam, hizmet/ürün satışı, iş birliği ya da tanıtım teklifi, tedarikçi/ajans pazarlama mesajı, spam (status=concluded, outcome=other); müşteri yalnızca selam verip (ör. "Merhaba", "Hello good morning") başka bir talep yazmadıysa ve otomatik karşılama gönderildiyse (awaiting_customer); içeriği okunamayan tek mesaj (boş, bozuk veri) (concluded); müşterinin son mesajı yalnızca bilgi veriyor ya da "mail atacağım / sonra döneceğim" diyorsa (awaiting_customer).
 3) outcome: sold = rezervasyon/satış kesinleşti (ödeme, dekont, "rezervasyonunuz onaylandı/konfirme" vb.); negotiation = teklif/fiyat verildi, karar bekleniyor; lost = müşteri vazgeçti, başka yeri seçti, fiyat/müsaitlik nedeniyle olmadı; empty = sadece bilgi sordu, iletişim satışa ilerlemeden kesildi; other = satış konusu değil (mevcut misafirin konaklama sırasındaki talepleri, iş başvurusu, tedarikçi, yanlış numara, reklam); open = yeni başladı, henüz değerlendirilemez.
    Mevcut rezervasyonu olan misafirin ek talebi (transfer, tur, restoran) satış olduysa sold, değilse other.
 4) amount/currency: yalnızca sohbette açıkça geçen kesinleşmiş satış ya da verilen teklif tutarı; yoksa 0 ve boş.
@@ -123,7 +124,9 @@ function transcript(msgs) {
     const d = new Date(m.ts);
     const who = m.direction === 'in' ? 'MÜŞTERİ' : ['auto', 'welcome', 'campaign', 'test'].includes(m.source) ? 'OTEL-OTOMATİK' : 'OTEL';
     const media = m.media_type ? `[${{ image: 'fotoğraf', video: 'video', audio: 'ses kaydı', document: 'belge', sticker: 'çıkartma' }[m.media_type] || m.media_type}${m.media_name ? ': ' + m.media_name : ''}] ` : '';
-    const body = String(m.body || '').replace(/\s+/g, ' ').slice(0, 1500);
+    let body = String(m.body || '').replace(/\s+/g, ' ').slice(0, 1500);
+    if (/^[A-Za-z0-9+/=]{200,}$/.test(body.slice(0, 400))) body = '[okunamayan veri / fotoğraf]';   // gövdeye düşmüş base64 görsel
+    if (!body && !media) body = '[içeriksiz mesaj]';
     return `[${i + 1}] ${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())} · ${who}: ${media}${body}`;
   }).join('\n');
 }
