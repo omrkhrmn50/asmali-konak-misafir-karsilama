@@ -53,7 +53,7 @@ export const MODELS = {
   'qwen3.8-flash-next': { provider: 'evren', label: 'EVREN · Qwen 3.8 Flash (en ekonomik)', in: 0.567, out: 1.776 },
 };
 export const DEFAULT_MODEL = 'claude-opus-5-5';
-export const providerOf = (key) => (/^evren_llm_/.test(String(key || '').trim()) ? 'evren' : 'anthropic');
+export const providerOf = (key) => (/^\s*evren/i.test(String(key || '')) ? 'evren' : 'anthropic');
 export const TOPICS = {
   konaklama: 'Konaklama / rezervasyon', etkinlik: 'Etkinlik / MICE / düğün', restoran: 'Restoran / yemek', transfer_tur: 'Transfer / tur / aktivite',
   mevcut_misafir: 'Mevcut misafir talebi', bilgi: 'Genel bilgi', sikayet: 'Şikâyet', satis_disi: 'İş başvurusu / tedarikçi / diğer', diger: 'Diğer',
@@ -62,7 +62,7 @@ const QUIET_MS = 10 * 60 * 1000;   // son mesajdan bu kadar sonra analiz et (soh
 const MAX_MSGS = 120;
 
 const enabled = () => getSetting('ai_enabled') === '1' && !!getSetting('ai_api_key');
-const provider = () => providerOf(getSetting('ai_api_key'));
+const provider = () => (PROVIDERS[getSetting('ai_provider')] ? getSetting('ai_provider') : providerOf(getSetting('ai_api_key')));   // elle seçilen ya da anahtardan
 const modelId = () => { const m = MODELS[getSetting('ai_model')]; return m && m.provider === provider() ? getSetting('ai_model') : PROVIDERS[provider()].default; };
 function makeClient(retries = 2) {
   const key = String(getSetting('ai_api_key') || '').trim();
@@ -172,7 +172,7 @@ async function ask(client, model, content) {
 function friendlyError(e, msg) {
   const raw = `${e?.message || ''} ${JSON.stringify(e?.error || '')}`;
   if (/terms_not_accepted/.test(raw)) return 'EVREN kullanım şartları henüz onaylanmamış: EVREN sitesinde Test Alanı\'ndan anahtarınızla şartları bir kez onaylayın';
-  if (e instanceof Anthropic.AuthenticationError) return provider() === 'evren' ? 'EVREN API anahtarı geçersiz (evren_llm_ ile başlamalı)' : 'API anahtarı geçersiz';
+  if (e instanceof Anthropic.AuthenticationError) return provider() === 'evren' ? 'EVREN API anahtarı geçersiz: EVREN\'de API Anahtarları sayfasından evren_llm_ ile başlayan bir anahtar üretin (evren_plt_ anahtarları çalışmaz)' : 'API anahtarı geçersiz';
   if (e instanceof Anthropic.PermissionDeniedError) return provider() === 'evren' ? `EVREN erişim izni yok: ${e.message}` : 'API anahtarının bu modele yetkisi yok';
   if (e instanceof Anthropic.RateLimitError) return 'Hız sınırı aşıldı, biraz sonra tekrar denenecek';
   if (e instanceof Anthropic.BadRequestError && /credit|kredi|bakiye/i.test(raw)) return 'Hesapta kredi yok';

@@ -87,8 +87,9 @@ async function aiCard(s) {
       İki hizmet desteklenir; hangisi olduğu anahtardan anlaşılır: <b>Anthropic (Claude)</b> — anahtar <code>sk-ant-…</code>, <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>; <b>EVREN LLM (yurt içi)</b> — anahtar <code>evren_llm_…</code>, EVREN'de kullanım şartlarını bir kez onaylamanız gerekir.</p>
     <div class="switch-row" style="padding-top:0"><div><b>Yapay zekâ analizini aç</b><span>Raporda sohbet sonu, yanıt bekleyenler ve sonuç yapay zekâ ile belirlenir.</span></div><button type="button" class="switch ${on ? 'on' : ''}" id="ai-switch"></button></div>
     <div class="form-grid" style="margin-top:12px">
+      <div class="field"><label>Hizmet</label><select class="input" name="ai_provider" id="ai-provider">${[['', 'Anahtardan anla'], ['evren', 'EVREN LLM (yurt içi)'], ['anthropic', 'Anthropic (Claude)']].map(([v, l]) => `<option value="${v}" ${(s.ai_provider || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label>API anahtarı</label><input class="input" type="password" name="ai_api_key" value="${esc(s.ai_api_key || '')}" placeholder="sk-ant-… veya evren_llm_… (değiştirmek için yazın)" autocomplete="new-password"></div>
-      <div class="field"><label>Model</label><select class="input" name="ai_model">${Object.entries(models).filter(([, m]) => !st?.configured || !m.provider || m.provider === st.provider).map(([k, m]) => `<option value="${k}" ${(st?.model || s.ai_model || 'claude-opus-5-5') === k ? 'selected' : ''}>${esc(m.label)}${m.in != null ? ` · ${m.provider === 'evren' ? `${m.in}/${m.out} CR` : `$${m.in}/$${m.out}`} (1M token)` : ''}</option>`).join('')}</select></div>
+      <div class="field"><label>Model</label><select class="input" name="ai_model">${Object.entries(models).filter(([, m]) => !m.provider || m.provider === (s.ai_provider || (st?.configured ? st.provider : m.provider))).map(([k, m]) => `<option value="${k}" ${(st?.model || s.ai_model || 'claude-opus-5-5') === k ? 'selected' : ''}>${esc(m.label)}${m.in != null ? ` · ${m.provider === 'evren' ? `${m.in}/${m.out} CR` : `$${m.in}/$${m.out}`} (1M token)` : ''}</option>`).join('')}</select></div>
     </div>
     ${st ? `<div class="small muted" style="margin:10px 0">${st.analyzed} sohbet analiz edildi · bu ay ${st.usage.calls} istek, ~${st.unit === 'CR' ? `${Number(st.usage.cost_usd || 0).toFixed(2)} CR` : `$${Number(st.usage.cost_usd || 0).toFixed(2)}`}${st.queue.pending || st.queue.running ? ` · <b>kuyrukta ${st.queue.pending}</b>` : ''}${st.last_error ? ` · <span style="color:var(--red)">${esc(st.last_error)}</span>` : ''}</div>` : ''}
     <div class="actions" style="margin-top:10px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" type="submit">Kaydet</button><button type="button" class="btn btn-sm" data-act="ai-test">Bağlantıyı test et</button><button type="button" class="btn btn-sm" data-act="ai-run">Son 30 günü analiz et</button></div>
@@ -122,6 +123,7 @@ registerModule({
       const af = $('#ai-form');
       if (af) {
         $('#ai-switch').onclick = (e) => e.target.classList.toggle('on');
+        $('#ai-provider').onchange = async (e) => { try { await api('/settings', { method: 'PUT', body: { ai_provider: e.target.value } }); state.settings = await api('/settings'); hooks.navigate(); } catch (err) { toast(err.message, 'err'); } };
         af.addEventListener('submit', async (e) => {
           e.preventDefault();
           const body = Object.fromEntries(new FormData(af).entries());
