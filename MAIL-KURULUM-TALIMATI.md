@@ -39,9 +39,9 @@ Test-ApplicationAccessPolicy -AppId <Uygulama-kimligi> -Identity baska.kutu@yuna
 ```
 Politikanın devreye girmesi 30 dakika ile birkaç saat arası sürebilir.
 
-## 3. Ömer Bey'e iletilecekler
-Kaydın **Genel bakış** sayfasındaki iki kimliği Ömer Bey'e iletin. Bunlar parola değil, yalnızca tanımlayıcıdır:
+## 3. Bana iletmeniz gerekenler
+Kaydın **Genel bakış** sayfasındaki iki kimliği bana iletmeniz yeterli. Bunlar parola değil, yalnızca tanımlayıcıdır:
 - **Dizin (kiracı) kimliği**
 - **Uygulama (istemci) kimliği**
 
-Bunlar dışında hiçbir şey (sertifika, gizli anahtar, parola) gerekmez. Ömer Bey bu iki kimliği panele girip deneme gönderimini yapacak.
+Bunlar dışında hiçbir şey (sertifika, gizli anahtar, parola) gerekmez. Kimlikleri panele girip deneme gönderimini ben yapacağım.
