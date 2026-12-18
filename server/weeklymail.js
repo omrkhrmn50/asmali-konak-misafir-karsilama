@@ -2,6 +2,8 @@
  * Haftalık rapor e-postası: her hafta seçilen gün ve saatte (varsayılan Pazartesi 09:00) bir önceki haftanın
  * (Pazartesi–Pazar) Sohbet Raporu'nu PDF eki olarak satış ekibine gönderir.
  *
+ * Gönderim: .env'de Microsoft Graph ayarlıysa server/mail.js (önerilen; Microsoft 365'te SMTP kapalı), değilse paneldeki SMTP.
+ *
  * Ayarlar (Ayarlar → Haftalık rapor e-postası):
  *   mail_smtp_host / mail_smtp_port / mail_smtp_user / mail_smtp_pass (gizli) / mail_from
  *   weekly_report_enabled, weekly_report_to, weekly_report_cc, weekly_report_day (1=Pzt … 7=Paz), weekly_report_hour
@@ -12,6 +14,7 @@ import { HOTEL, getSetting, setSetting } from './db.js';
 import { chatReport } from './chatreport.js';
 import { reportHtml } from './reportprint.js';
 import { findBrowser } from './whatsapp.js';
+import * as mail from './mail.js';
 
 const p2 = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
@@ -50,7 +53,7 @@ export function lastWeek(now = new Date()) {
 
 function transport() {
   const host = getSetting('mail_smtp_host'), user = getSetting('mail_smtp_user'), pass = getSetting('mail_smtp_pass');
-  if (!host || !user || !pass) throw new Error('E-posta sunucusu ayarları eksik (sunucu, kullanıcı adı, şifre)');
+  if (!host || !user || !pass) throw new Error(`E-posta gönderimi kurulmamış: Microsoft 365 (.env) eksik: ${mail.missing().join(', ')} — ya da SMTP ayarlarını doldurun`);
   const port = Number(getSetting('mail_smtp_port')) || 587;
   return nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass }, connectionTimeout: 30000, greetingTimeout: 30000, socketTimeout: 60000 });
 }
@@ -99,16 +102,21 @@ export async function sendWeekly({ now = new Date(), test = false, testTo = '' }
     const ccList = test ? { ok: [], bad: [] } : parseList(getSetting('weekly_report_cc'));
     if (!toList.ok.length) throw new Error(test ? 'Deneme için geçerli bir e-posta adresi yazın' : 'Alıcı (Kime) adresi yok');
     if (toList.bad.length || ccList.bad.length) throw new Error('Geçersiz e-posta adresi: ' + [...toList.bad, ...ccList.bad].join(', '));
-    const tp = transport();
+    const graph = mail.isConfigured();
+    const tp = graph ? null : transport();
     const d = chatReport({ from, to });
     const html = reportHtml({ from, to });
     let attachment;
     try { attachment = { filename: `WhatsApp-Raporu-${from}_${to}.pdf`, content: await toPdf(html), contentType: 'application/pdf' }; }
     catch (e) { console.warn('[weekly-mail] PDF oluşturulamadı, HTML eklenecek:', e.message); attachment = { filename: `WhatsApp-Raporu-${from}_${to}.html`, content: html, contentType: 'text/html' }; }
     const subject = `${test ? '[Deneme] ' : ''}${hotel} · Haftalık WhatsApp Satış Raporu · ${tr(from)} – ${tr(to)}`;
-    const fromAddr = getSetting('mail_from') || getSetting('mail_smtp_user');
-    const info = await tp.sendMail({ from: { name: `${hotel} Satış Raporu`, address: fromAddr }, to: toList.ok, cc: ccList.ok, subject, html: summaryHtml(d, hotel, from, to), attachments: [attachment] });
-    const result = { at: new Date().toISOString(), ok: true, test, from, to, recipients: toList.ok.length + ccList.ok.length, attachment: attachment.contentType === 'application/pdf' ? 'PDF' : 'HTML', id: info.messageId };
+    let info;
+    if (graph) info = { messageId: 'graph', ...(await mail.sendMail({ to: toList.ok, cc: ccList.ok, subject, html: summaryHtml(d, hotel, from, to), attachments: [attachment] })) };
+    else {
+      const fromAddr = getSetting('mail_from') || getSetting('mail_smtp_user');
+      info = await tp.sendMail({ from: { name: `${hotel} Satış Raporu`, address: fromAddr }, to: toList.ok, cc: ccList.ok, subject, html: summaryHtml(d, hotel, from, to), attachments: [attachment] });
+    }
+    const result = { at: new Date().toISOString(), ok: true, test, from, to, recipients: toList.ok.length + ccList.ok.length, attachment: attachment.contentType === 'application/pdf' ? 'PDF' : 'HTML', via: graph ? 'Microsoft 365' : 'SMTP', id: info.messageId };
     if (!test) setSetting('weekly_report_last', weekKey);
     setSetting('weekly_report_last_result', JSON.stringify(result));
     console.log('[weekly-mail] gönderildi', result);
@@ -140,6 +148,7 @@ export function startWeeklyMail() {
 }
 
 export function registerRoutes(app) {
+  app.get('/api/settings/mail-status', (_req, res) => res.json(mail.status()));
   app.post('/api/settings/weekly-mail/test', async (req, res) => {
     try { res.json(await sendWeekly({ test: true, testTo: String(req.body?.to || '') })); }
     catch (e) { res.status(400).json({ error: e.message }); }

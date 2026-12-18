@@ -279,6 +279,59 @@ eşleşmiyorsa yeni profilin şablonları eklenir, eskiler silinmez).
 `server`, `public` ve `scripts` klasörlerini sunucuya üzerine yazarak kopyalayın, `data`
 klasörüne dokunmayın. Sonra `scripts\baslat.bat` çalıştırın. Şablon ve ayar güncellemeleri ilk açılışta otomatik uygulanır.
 
+## Mail gönderimi (Microsoft 365 / Graph)
+
+Panel yalnızca **mail gönderir** (haftalık satış raporu vb.); posta kutusunu okumaz. Microsoft 365'te SMTP ile oturum açma kapalı olduğu için gönderim **Microsoft Graph** üzerinden, bu projeye ait bir uygulama kaydı ve **sertifika** ile yapılır (parola kullanılmaz).
+
+**Gönderen kutusu:** `.env` dosyasındaki `MAIL_FROM` (ör. `yunak@yunak.com`). Her mailde "Yanıtla" adresi `MAIL_REPLY_TO` olur; bu boşsa panel mail göndermez.
+
+### 1) Sertifikayı üret (panelin çalıştığı sunucuda)
+`scripts\mail-sertifika.bat` dosyasını çalıştırın. Betik:
+- `data\mail\mail-key.pem` — **özel anahtar**. Bu makinede kalır; kopyalanmaz, kimseye gönderilmez, git'e girmez.
+- `data\mail\mail-cert.cer` — **açık sertifika**. Azure'a yalnızca bu dosya yüklenir.
+- Ekranda **parmak izini** (thumbprint) gösterir ve `.env` dosyasına `AZURE_CERT_KEY` ile `AZURE_CERT_THUMBPRINT` satırlarını ekler.
+
+Sertifika 2 yıl geçerlidir. Yenilemek için: `node scripts\mail-sertifika.mjs --yenile` (sonra yeni .cer dosyasını Azure'a yükleyin).
+
+### 2) Azure'da uygulama kaydı (yönetici yapar)
+**Helpdesk'in uygulama kaydını ve sertifikasını kullanmayın;** bu panel için ayrı bir kayıt açın.
+1. Azure portal → **Microsoft Entra ID → Uygulama kayıtları → Yeni kayıt** (ad: ör. "Yunak Misafir Paneli – Mail"). Yönlendirme adresi gerekmez.
+2. **API izinleri → İzin ekle → Microsoft Graph → Uygulama izinleri → `Mail.Send`**. Başka izin eklemeyin. Ardından **"… için yönetici onayı ver"**.
+3. **Sertifikalar ve gizli diziler → Sertifikalar → Sertifika yükle** → `data\mail\mail-cert.cer`. Görünen parmak izi betiğin verdiğiyle aynı olmalı.
+4. Genel bakış sayfasından **Dizin (kiracı) kimliği** ve **Uygulama (istemci) kimliği** değerlerini alın.
+
+### 3) Kaydı tek posta kutusuyla sınırla (Exchange Online PowerShell)
+`Mail.Send` uygulama izni tek başına kiracıdaki tüm kutular adına göndermeye izin verir; bunu yalnızca gönderen kutuyla sınırlayın:
+```powershell
+Connect-ExchangeOnline
+# Gönderen kutuyu içeren posta etkin güvenlik grubu (yoksa oluşturun)
+New-DistributionGroup -Name "Panel Mail Gonderen" -Type Security -Members yunak@yunak.com
+New-ApplicationAccessPolicy -AppId <Uygulama-kimligi> -PolicyScopeGroupId "Panel Mail Gonderen" -AccessRight RestrictAccess -Description "Misafir paneli yalnizca bu kutudan gonderir"
+# Doğrulama: ilki Granted, başka bir kutu Denied olmalı
+Test-ApplicationAccessPolicy -AppId <Uygulama-kimligi> -Identity yunak@yunak.com
+Test-ApplicationAccessPolicy -AppId <Uygulama-kimligi> -Identity baska.kutu@yunak.com
+```
+Politikanın etkinleşmesi 30 dakika–birkaç saat sürebilir.
+
+### 4) `.env` dosyasını doldur (proje klasöründe, git'e girmez)
+```
+AZURE_TENANT_ID=<Dizin (kiracı) kimliği>
+AZURE_CLIENT_ID=<Uygulama (istemci) kimliği>
+AZURE_CERT_THUMBPRINT=<betik doldurur>
+AZURE_CERT_KEY=data/mail/mail-key.pem
+MAIL_FROM=yunak@yunak.com
+MAIL_REPLY_TO=yunak@yunak.com
+```
+Bu değerleri sohbet, e-posta ya da ekran görüntüsüyle paylaşmayın; yalnızca sunucudaki dosyaya yazın. Değişiklikten sonra paneli yeniden başlatın.
+
+### 5) Deneme
+`scripts\mail-test.bat adres@ornek.com` — yalnızca bu adrese kısa bir deneme maili gönderir. Hata mesajları:
+- **403**: yönetici onayı verilmemiş ya da Exchange erişim politikası bu kutuya izin vermiyor.
+- **401 / AADSTS700027**: sertifika Azure'a yüklenmemiş ya da parmak izi uyuşmuyor.
+- **404**: `MAIL_FROM` kutusu bulunamadı.
+
+Kurulum tamamlanınca **Ayarlar → Haftalık rapor e-postası** kartında "Gönderen: … · Microsoft 365 (sertifikalı)" görünür ve SMTP alanları gizlenir.
+
 ## Sorun giderme
 
 - **"3000 portu zaten kullanımda" / EADDRINUSE**: Sistem zaten başka bir pencerede ya da arka plan görevinde çalışıyor.

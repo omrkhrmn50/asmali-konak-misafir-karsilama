@@ -2,3 +2,10 @@ node_modules/
 data/
 .wwebjs_cache/
 *.log
+
+# Gizli ayarlar ve mail sertifikasi (git'e girmez)
+.env
+*.pem
+*.key
+*.pfx
+*.cer
