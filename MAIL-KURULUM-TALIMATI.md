@@ -5,7 +5,7 @@
 - **Gönderim yolu:** Microsoft Graph. Oturum sertifikayla açılır; parola ya da SMTP kullanılmaz.
 - **Panelin yetkisi:** yalnızca mail **gönderir**, hiçbir posta kutusunu okumaz.
 
-Sunucu tarafı (sertifika, `.env`, panel ayarları) sizde değil. Sizden istenen yalnızca aşağıdaki iki adım.
+Sunucu tarafı (sertifika, panel ayarları) sizde değil. Sizden istenen yalnızca aşağıdaki iki adım.
 
 **Size iletilecek dosya:** `mail-cert.cer`, yani panelin **açık** sertifikası.
 - Bu dosya gizli değildir; özel anahtar sunucuda kalır.
@@ -44,4 +44,4 @@ Kaydın **Genel bakış** sayfasındaki iki kimliği Ömer Bey'e iletin. Bunlar 
 - **Dizin (kiracı) kimliği**
 - **Uygulama (istemci) kimliği**
 
-Bunlar dışında hiçbir şey (sertifika, gizli anahtar, parola) gerekmez. Sunucu tarafındaki ayarlar ve deneme gönderimi Ömer Bey tarafından yapılacak.
+Bunlar dışında hiçbir şey (sertifika, gizli anahtar, parola) gerekmez. Ömer Bey bu iki kimliği panele girip deneme gönderimini yapacak.

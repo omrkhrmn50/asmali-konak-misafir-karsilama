@@ -96,6 +96,21 @@ async function aiCard(s) {
     <div id="ai-result" class="small" style="margin-top:10px"></div></form>`;
 }
 const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+function m365Block(s, ms) {
+  const lock = ms?.from_env || {};
+  const fld = (name, label, ph, mono) => `<div class="field"><label>${label}</label><input class="input${mono ? ' mono' : ''}" name="${name}" value="${esc(s[name] || '')}" placeholder="${ph}" autocomplete="off" ${lock[name] ? 'disabled title="Sunucudaki .env dosyasından geliyor"' : ''}></div>`;
+  const box = ms?.configured
+    ? `<span style="color:var(--green)"><b>Hazır</b></span> · Gönderen: ${esc(ms.from)} · “Yanıtla” adresi: ${esc(ms.reply_to)}`
+    : `<b>Henüz hazır değil</b>${ms?.missing_labels?.length ? ` — eksik: ${esc(ms.missing_labels.join(', '))}` : ''}`;
+  return `<div class="small muted" style="margin:16px 0 6px"><b>Microsoft 365 ile gönderim</b> — Azure'daki uygulama kaydının bilgileri (bilgi işlemden alınır; parola değildir)</div>
+    <div class="form-grid">
+      ${fld('mail_azure_tenant', 'Dizin (kiracı) kimliği', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', true)}
+      ${fld('mail_azure_client', 'Uygulama (istemci) kimliği', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', true)}
+      ${fld('mail_graph_from', 'Gönderen kutu', 'helpdesk@pienti.com')}
+      ${fld('mail_reply_to', '“Yanıtla” adresi', 'helpdesk@pienti.com')}
+    </div>
+    <div class="small" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--surface-2)">${box}${ms && !ms.cert_ready ? '<br>Sunucuda sertifika yok: <code>scripts\\mail-sertifika.bat</code> çalıştırılmalı.' : ''}</div>`;
+}
 function mailCard(s, ms) {
   const on = s.weekly_report_enabled === '1';
   let last = null; try { last = JSON.parse(s.weekly_report_last_result || ''); } catch {}
@@ -111,11 +126,9 @@ function mailCard(s, ms) {
       <div class="field"><label>Gün</label><select class="input" name="weekly_report_day">${DAYS.map((d, i) => `<option value="${i + 1}" ${Number(s.weekly_report_day || 1) === i + 1 ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
       <div class="field"><label>Saat</label><input class="input" type="number" min="0" max="23" name="weekly_report_hour" value="${esc(s.weekly_report_hour || '9')}"></div>
     </div>
-    ${ms?.configured
-      ? `<div class="small" style="margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--surface-2)"><b>Gönderen:</b> ${esc(ms.from)} · Microsoft 365 (sertifikalı) · “Yanıtla” adresi: ${esc(ms.reply_to)}</div>`
-      : `<div class="small" style="margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--surface-2)"><b>Microsoft 365 gönderimi kurulmamış</b>${ms?.missing?.length ? ` (sunucudaki .env dosyasında eksik: ${esc(ms.missing.join(', '))})` : ''}. Kurulum: KURULUM.md → “Mail gönderimi”. Microsoft 365 kullanmıyorsanız aşağıya SMTP bilgilerini girin.</div>`}
+    ${m365Block(s, ms)}
     <div ${ms?.configured ? 'hidden' : ''}>
-    <div class="small muted" style="margin:16px 0 6px"><b>Gönderen e-posta hesabı (SMTP)</b> — e-posta sağlayıcınızın ayarları</div>
+    <div class="small muted" style="margin:16px 0 6px"><b>Microsoft 365 kullanmıyorsanız: SMTP hesabı</b> — e-posta sağlayıcınızın ayarları</div>
     <div class="form-grid">
       <div class="field"><label>Sunucu</label><input class="input" name="mail_smtp_host" value="${esc(s.mail_smtp_host)}" placeholder="smtp.gmail.com / smtp.office365.com / mail.otel.com"></div>
       <div class="field"><label>Port</label><input class="input" type="number" name="mail_smtp_port" value="${esc(s.mail_smtp_port || '587')}"></div>

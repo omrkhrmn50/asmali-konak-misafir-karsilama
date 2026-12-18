@@ -16,6 +16,8 @@ import { reportHtml } from './reportprint.js';
 import { findBrowser } from './whatsapp.js';
 import * as mail from './mail.js';
 
+mail.setSettingsReader(getSetting);   // panelden girilen kiracı/uygulama kimliği ve adresler
+
 const p2 = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const tr = (s) => { const [y, m, d] = s.split('-'); return `${d}.${m}.${y}`; };

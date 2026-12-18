@@ -313,16 +313,16 @@ Test-ApplicationAccessPolicy -AppId <Uygulama-kimligi> -Identity baska.kutu@yuna
 ```
 Politikanın etkinleşmesi 30 dakika–birkaç saat sürebilir.
 
-### 4) `.env` dosyasını doldur (proje klasöründe, git'e girmez)
-```
-AZURE_TENANT_ID=<Dizin (kiracı) kimliği>
-AZURE_CLIENT_ID=<Uygulama (istemci) kimliği>
-AZURE_CERT_THUMBPRINT=<betik doldurur>
-AZURE_CERT_KEY=data/mail/mail-key.pem
-MAIL_FROM=helpdesk@pienti.com
-MAIL_REPLY_TO=helpdesk@pienti.com
-```
-Bu değerleri sohbet, e-posta ya da ekran görüntüsüyle paylaşmayın; yalnızca sunucudaki dosyaya yazın. Değişiklikten sonra paneli yeniden başlatın.
+### 4) Kimlikleri panele gir
+Panele admin olarak girin: **Ayarlar → Haftalık rapor e-postası → Microsoft 365 ile gönderim**. Şu dört alanı doldurup **Kaydet**'e basın:
+- **Dizin (kiracı) kimliği**
+- **Uygulama (istemci) kimliği**
+- **Gönderen kutu:** `helpdesk@pienti.com`
+- **"Yanıtla" adresi:** `helpdesk@pienti.com`
+
+Bu dört alan parola değildir. Sertifikanın parmak izi ve anahtar yolu `.env` dosyasında kalır; bunları 1. adımdaki betik yazar.
+
+İsterseniz aynı değerleri `.env` dosyasına `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `MAIL_FROM` ve `MAIL_REPLY_TO` adıyla da yazabilirsiniz. `.env` dosyasındaki değer, paneldekinin önüne geçer; o durumda paneldeki alan kilitli görünür.
 
 ### 5) Deneme
 `scripts\mail-test.bat adres@ornek.com` — yalnızca bu adrese kısa bir deneme maili gönderir. Hata mesajları:
@@ -330,7 +330,7 @@ Bu değerleri sohbet, e-posta ya da ekran görüntüsüyle paylaşmayın; yalnı
 - **401 / AADSTS700027**: sertifika Azure'a yüklenmemiş ya da parmak izi uyuşmuyor.
 - **404**: `MAIL_FROM` kutusu bulunamadı.
 
-Kurulum tamamlanınca **Ayarlar → Haftalık rapor e-postası** kartında "Gönderen: … · Microsoft 365 (sertifikalı)" görünür ve SMTP alanları gizlenir.
+Kurulum tamamlanınca kartta **"Hazır · Gönderen: …"** yazar, SMTP alanları gizlenir. Panelde **Deneme gönder** düğmesi de aynı denemeyi yapar.
 
 ## Sorun giderme
 
