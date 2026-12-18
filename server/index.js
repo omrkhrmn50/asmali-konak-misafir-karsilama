@@ -15,6 +15,7 @@ import * as users from './users.js';
 import * as reports from './reports.js';
 import * as chatReport from './chatreport.js';
 import * as reportPrint from './reportprint.js';
+import * as weeklyMail from './weeklymail.js';
 import * as ai from './ai.js';
 import * as elektraweb from './elektraweb.js';
 import * as groups from './groups.js';
@@ -98,6 +99,7 @@ app.use('/api', auth);
 users.registerRoutes(app);
 reports.registerRoutes(app);
 reportPrint.registerRoutes(app);
+weeklyMail.registerRoutes(app);
 chatReport.registerRoutes(app);
 ai.registerRoutes(app);
 elektraweb.registerRoutes(app);
@@ -493,8 +495,9 @@ app.delete('/api/blocklist/:phone', (req, res) => {
 const PUBLIC_SETTINGS = ['hotel_name', 'country_code', 'step_delay_sec', 'guest_gap_sec', 'typing_simulation',
   'campaign_gap_sec', 'campaign_daily_limit', 'campaign_hour_start', 'campaign_hour_end',
   'auto_reply', 'auto_reply_hour_start', 'auto_reply_hour_end', 'auto_reply_template_id', 'auto_reply_afterhours_template_id', 'auto_reply_template_id_en', 'auto_reply_afterhours_template_id_en', 'auto_reply_cooldown_hours',
-  'default_currency', 'inbox_sync_on_start', 'auto_reply_last', 'mice_default_terms', 'mice_vat_note', 'ew_enabled', 'ew_hotel_id', 'ew_usercode', 'ew_password', 'ew_apikey', 'ew_currency', 'ew_auto_sync', 'ew_last_sync', 'ew_last_error', 'ai_enabled', 'ai_provider', 'ai_api_key', 'ai_model', 'ai_last_error'];
-const SECRET_SETTINGS = ['ew_password', 'ew_apikey', 'ai_api_key'];
+  'default_currency', 'inbox_sync_on_start', 'auto_reply_last', 'mice_default_terms', 'mice_vat_note', 'ew_enabled', 'ew_hotel_id', 'ew_usercode', 'ew_password', 'ew_apikey', 'ew_currency', 'ew_auto_sync', 'ew_last_sync', 'ew_last_error', 'ai_enabled', 'ai_provider', 'ai_api_key', 'ai_model', 'ai_last_error',
+  'mail_smtp_host', 'mail_smtp_port', 'mail_smtp_user', 'mail_smtp_pass', 'mail_from', 'weekly_report_enabled', 'weekly_report_to', 'weekly_report_cc', 'weekly_report_day', 'weekly_report_hour', 'weekly_report_last', 'weekly_report_last_result'];
+const SECRET_SETTINGS = ['ew_password', 'ew_apikey', 'ai_api_key', 'mail_smtp_pass'];
 app.get('/api/countries', (_req, res) => res.json(COUNTRIES));
 app.get('/api/settings', (_req, res) => {
   const all = getAllSettings();
@@ -542,6 +545,7 @@ const server = app.listen(PORT, () => {
   startWorker();
   inbox.startInbox();
   ai.startAi();
+  weeklyMail.startWeeklyMail();
   elektraweb.startAutoSync();
   httpsSrv.start(app);
 });

@@ -95,12 +95,40 @@ async function aiCard(s) {
     <div class="actions" style="margin-top:10px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" type="submit">Kaydet</button><button type="button" class="btn btn-sm" data-act="ai-test">Bağlantıyı test et</button><button type="button" class="btn btn-sm" data-act="ai-run">Son 30 günü analiz et</button></div>
     <div id="ai-result" class="small" style="margin-top:10px"></div></form>`;
 }
+const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+function mailCard(s) {
+  const on = s.weekly_report_enabled === '1';
+  let last = null; try { last = JSON.parse(s.weekly_report_last_result || ''); } catch {}
+  const lastTxt = !last ? '' : last.ok
+    ? `<span style="color:var(--green)">${last.test ? 'Deneme gönderildi' : 'Gönderildi'}</span> · ${esc(fmtDT(last.at))} · ${last.recipients} alıcı · ${esc(last.from.split('-').reverse().join('.'))} – ${esc(last.to.split('-').reverse().join('.'))} · ek: ${last.attachment}`
+    : `<span style="color:var(--red)">Gönderilemedi</span> · ${esc(fmtDT(last.at))} · ${esc(last.error)}`;
+  return `<form class="card" id="mail-form"><div class="card-head"><h2>Haftalık rapor e-postası</h2></div>
+    <p class="muted small" style="margin-bottom:12px">Her hafta seçilen gün ve saatte bir önceki haftanın (Pazartesi–Pazar) yönetici raporu PDF olarak e-postayla gönderilir. Sunucu o saatte kapalıysa açıldığında gönderilir.</p>
+    <div class="switch-row" style="padding-top:0"><div><b>Otomatik gönderim</b><span>${on ? 'Açık' : 'Kapalı'}</span></div><button type="button" class="switch ${on ? 'on' : ''}" id="mail-switch"></button></div>
+    <div class="form-grid" style="margin-top:12px">
+      <div class="field" style="grid-column:1/-1"><label>Kime (satış ekibi) — virgülle ayırın</label><input class="input" name="weekly_report_to" value="${esc(s.weekly_report_to)}" placeholder="satis@otel.com, ad@otel.com"></div>
+      <div class="field" style="grid-column:1/-1"><label>CC (bilgi) — virgülle ayırın</label><input class="input" name="weekly_report_cc" value="${esc(s.weekly_report_cc)}" placeholder="murat@…, osman@…, burak@…"></div>
+      <div class="field"><label>Gün</label><select class="input" name="weekly_report_day">${DAYS.map((d, i) => `<option value="${i + 1}" ${Number(s.weekly_report_day || 1) === i + 1 ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
+      <div class="field"><label>Saat</label><input class="input" type="number" min="0" max="23" name="weekly_report_hour" value="${esc(s.weekly_report_hour || '9')}"></div>
+    </div>
+    <div class="small muted" style="margin:16px 0 6px"><b>Gönderen e-posta hesabı (SMTP)</b> — e-posta sağlayıcınızın ayarları</div>
+    <div class="form-grid">
+      <div class="field"><label>Sunucu</label><input class="input" name="mail_smtp_host" value="${esc(s.mail_smtp_host)}" placeholder="smtp.gmail.com / smtp.office365.com / mail.otel.com"></div>
+      <div class="field"><label>Port</label><input class="input" type="number" name="mail_smtp_port" value="${esc(s.mail_smtp_port || '587')}"></div>
+      <div class="field"><label>Kullanıcı adı (e-posta)</label><input class="input" name="mail_smtp_user" value="${esc(s.mail_smtp_user)}" autocomplete="off"></div>
+      <div class="field"><label>Şifre / uygulama şifresi</label><input class="input" type="password" name="mail_smtp_pass" value="" placeholder="${s.mail_smtp_pass ? 'Kayıtlı ✓ — değiştirmek için yazın' : ''}" autocomplete="new-password"></div>
+      <div class="field" style="grid-column:1/-1"><label>Gönderen adresi (boşsa kullanıcı adı)</label><input class="input" name="mail_from" value="${esc(s.mail_from)}"></div>
+    </div>
+    ${lastTxt ? `<div class="small" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2)"><b>Son gönderim:</b> ${lastTxt}</div>` : ''}
+    <div class="actions" style="margin-top:14px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" type="submit">Kaydet</button><button type="button" class="btn btn-sm" data-act="mail-test">Deneme gönder</button><button type="button" class="btn btn-sm" data-act="mail-now">Geçen haftanın raporunu şimdi gönder</button></div>
+  </form>`;
+}
 async function usersCard() {
   const slot = $('#settings-extra'); if (!slot) return;
   const admin = state.user?.role === 'admin';
   let list = [];
   if (admin) { try { list = await api('/users'); } catch {} }
-  slot.innerHTML = `${admin ? ewCard(state.settings) + (await aiCard(state.settings)) : ''}
+  slot.innerHTML = `${admin ? ewCard(state.settings) + (await aiCard(state.settings)) + mailCard(state.settings) : ''}
     ${admin ? `<div class="card"><div class="card-head"><h2>Kullanıcılar</h2><span class="small muted">${list.length} hesap</span></div>
       <p class="muted small" style="margin-bottom:10px">Yönetici: her şey · Satış: gelen kutusu, talepler, rezervasyonlar, mesajlar · Resepsiyon: misafir karşılama, sohbet, takvim görüntüleme.</p>
       <div class="table-wrap"><table><tbody>${list.map((u) => `<tr class="${u.active ? '' : 'muted'}"><td><b>${esc(u.name)}</b><div class="small muted mono">${esc(u.username)}</div></td><td>${badge(u.role === 'admin' ? 'sent' : u.role === 'sales' ? 'queued' : 'pending', ROLES[u.role])}</td>
@@ -130,6 +158,24 @@ registerModule({
           body.ai_enabled = $('#ai-switch').classList.contains('on') ? '1' : '0';
           try { await api('/settings', { method: 'PUT', body }); state.settings = await api('/settings'); toast('Yapay zekâ ayarları kaydedildi', 'ok'); hooks.navigate(); } catch (err) { toast(err.message, 'err'); }
         });
+      }
+      const mf = $('#mail-form');
+      if (mf) {
+        $('#mail-switch').onclick = (e) => e.target.classList.toggle('on');
+        const save = async () => { const body = Object.fromEntries(new FormData(mf).entries()); body.weekly_report_enabled = $('#mail-switch').classList.contains('on') ? '1' : '0'; await api('/settings', { method: 'PUT', body }); state.settings = await api('/settings'); };
+        mf.addEventListener('submit', async (e) => { e.preventDefault(); try { await save(); toast('E-posta ayarları kaydedildi', 'ok'); hooks.navigate(); } catch (err) { toast(err.message, 'err'); } });
+        mf.querySelector('[data-act=mail-test]').onclick = async (e) => {
+          const to = prompt('Deneme raporu hangi adrese gönderilsin? (yalnızca bu adrese gider)', state.settings.mail_from || state.settings.mail_smtp_user || ''); if (!to) return;
+          e.target.disabled = true; e.target.textContent = 'Gönderiliyor…';
+          try { await save(); const r = await api('/settings/weekly-mail/test', { method: 'POST', body: { to } }); toast(`Deneme gönderildi (${r.attachment} eki)`, 'ok'); } catch (err) { toast(err.message, 'err'); }
+          state.settings = await api('/settings'); hooks.navigate();
+        };
+        mf.querySelector('[data-act=mail-now]').onclick = async (e) => {
+          if (!(await confirmModal({ title: 'Raporu şimdi gönder', text: 'Geçen haftanın raporu Kime ve CC listesindeki herkese şimdi gönderilsin mi?', okText: 'Gönder' }))) return;
+          e.target.disabled = true; e.target.textContent = 'Gönderiliyor…';
+          try { await save(); const r = await api('/settings/weekly-mail/send-now', { method: 'POST' }); toast(`Rapor ${r.recipients} alıcıya gönderildi`, 'ok'); } catch (err) { toast(err.message, 'err'); }
+          state.settings = await api('/settings'); hooks.navigate();
+        };
       }
       const f = $('#ew-form'); if (!f) return;
       $('#ew-switch').onclick = (e) => e.target.classList.toggle('on');

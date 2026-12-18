@@ -30,7 +30,7 @@ let client = null;
 let restartTimer = null;
 
 /** Önce CHROME_PATH, sonra puppeteer'ın indirdiği Chrome, sonra sistemde kurulu Chrome/Edge. */
-function findBrowser() {
+export function findBrowser() {
   const candidates = [];
   if (process.env.CHROME_PATH) candidates.push(process.env.CHROME_PATH);
   try {
