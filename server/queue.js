@@ -1,4 +1,5 @@
 import { db, getSetting, setSetting } from './db.js';
+import { detectLang } from './lang.js';
 import * as wa from './whatsapp.js';
 
 const TICK_MS = 1500;
@@ -157,12 +158,15 @@ async function maybeAutoReply(phone, body, waId = null, msg = null) {
   const start = Number(getSetting('auto_reply_hour_start')) || 0;
   const end = Number(getSetting('auto_reply_hour_end')) || 24;
   const inHours = h >= start && h < end;
-  const tplId = Number(getSetting(inHours ? 'auto_reply_template_id' : 'auto_reply_afterhours_template_id'));
-  const tpl = tplId ? db.prepare(`SELECT * FROM templates WHERE id = ?`).get(tplId) : null;
+  const key = inHours ? 'auto_reply_template_id' : 'auto_reply_afterhours_template_id';
+  const getTpl = (k) => { const id = Number(getSetting(k)); return id ? db.prepare(`SELECT * FROM templates WHERE id = ?`).get(id) : null; };
+  // Yabancı dilde yazana İngilizce şablon (seçilmemişse Türkçe olana düşer)
+  const foreign = detectLang(body) === 'foreign';
+  const tpl = (foreign && getTpl(key + '_en')) || getTpl(key);
   if (!tpl) return note('skipped', `${inHours ? 'Mesai içi' : 'Mesai dışı'} yanıt şablonu seçilmemiş`);
   enqueueReply(phone, tpl, 'auto');
   wa.events.emit('message', { status: 'queued', phone, auto: true });
-  return note('sent', `${inHours ? 'Mesai içi' : 'Mesai dışı'} · "${tpl.name}" kuyruğa alındı`);
+  return note('sent', `${inHours ? 'Mesai içi' : 'Mesai dışı'}${foreign ? ' · yabancı dil' : ''} · "${tpl.name}" kuyruğa alındı`);
 }
 
 async function tick() {

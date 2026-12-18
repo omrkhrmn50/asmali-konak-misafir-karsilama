@@ -335,6 +335,21 @@ function applyHotelDefaults() {
     setSetting(k, v); setSetting(marker, '1');
   }
 }
+/** İngilizce otomatik yanıt şablonları: yoksa eklenir (panelde düzenlenen metin korunur), ayar boşsa bağlanır. */
+function ensureEnglishAutoReplies() {
+  const list = HOTEL.englishAutoReplies || [];
+  for (const t of list) {
+    const key = t.auto === 'welcome_en' ? 'auto_reply_template_id_en' : 'auto_reply_afterhours_template_id_en';
+    let row = db.prepare(`SELECT id FROM templates WHERE name = ? AND kind = 'reply'`).get(t.name);
+    if (!row) {
+      if (getSetting(`seeded_${key}`) === '1') continue;   // kullanıcı silmişse yeniden ekleme
+      row = { id: Number(db.prepare(`INSERT INTO templates(name, steps, is_default, kind) VALUES(?, ?, 0, 'reply')`).run(t.name, JSON.stringify([{ body: t.body, delay: 0 }])).lastInsertRowid) };
+    }
+    if (getSetting(`seeded_${key}`) !== '1') { if (!getSetting(key)) setSetting(key, String(row.id)); setSetting(`seeded_${key}`, '1'); }
+  }
+}
+ensureEnglishAutoReplies();
+
 function seedReplyTemplates() {
   const list = HOTEL.replyTemplates || [];
   if (!list.length) return;

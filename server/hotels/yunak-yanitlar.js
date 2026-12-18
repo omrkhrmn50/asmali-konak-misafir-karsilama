@@ -7,6 +7,43 @@
  *       null         → panelden tek tıkla gönderilen hızlı yanıt
  */
 const OFIS = 'Yunak Evleri Cappadocia | Rezervasyon & Satış Ofisi';
+const OFFICE_EN = 'Yunak Evleri Cappadocia | Reservations & Sales Office';
+
+/** Yabancı dilde yazan yeni kişilere giden İngilizce otomatik yanıtlar (yalnızca yoksa eklenir, panelden düzenlenebilir). */
+export const englishAutoReplies = [
+  {
+    name: '01 EN · Automatic welcome (English)', auto: 'welcome_en',
+    body:
+`Hello, welcome to Yunak Evleri Cappadocia.
+
+Thank you for your interest in our hotel.
+
+We would be delighted to help you with accommodation, reservations, special events and anything else you would like to know about our hotel.
+
+Our Reservations & Sales Office is available 09:00–18:00 (Türkiye time) and replies to messages during these hours.
+
+Please feel free to share your request with us. Have a lovely day.
+
+_${OFFICE_EN}_`,
+  },
+  {
+    name: '02 EN · After-hours automatic reply (English)', auto: 'afterhours_en',
+    body:
+`Hello,
+
+Thank you for contacting Yunak Evleri Cappadocia.
+
+Our Reservations & Sales Office is open 09:00–18:00 (Türkiye time). We have received your message and will get back to you as soon as possible during our working hours.
+
+For anything related to your current stay or for urgent requests, our reception team is available 24/7 at the number below.
+
+📞 +90 384 341 69 20
+
+Thank you for your interest and understanding. Have a lovely day.
+
+_${OFFICE_EN}_`,
+  },
+];
 
 export const replyTemplates = [
   {

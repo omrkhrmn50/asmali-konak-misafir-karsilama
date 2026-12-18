@@ -1,5 +1,5 @@
 /** Yunak Evleri Cappadocia otel profili */
-import { replyTemplates } from './yunak-yanitlar.js';
+import { replyTemplates, englishAutoReplies } from './yunak-yanitlar.js';
 
 export default {
   id: 'yunak',
@@ -15,6 +15,8 @@ export default {
   get campaignSteps() { return campaignSteps; },
   /** Rezervasyon & Satış Ofisi hızlı yanıtları ve otomatik yanıtlar */
   get replyTemplates() { return replyTemplates; },
+  /** Yabancı dilde yazan yeni kişilere İngilizce otomatik yanıt */
+  get englishAutoReplies() { return englishAutoReplies; },
   /** Satış hattı: gelen ilk mesaja otomatik yanıt açık (mesai 09–18 karşılama, dışında mesai dışı metni) */
   settingDefaults: { auto_reply: '1', auto_reply_hour_start: '9', auto_reply_hour_end: '18' },
   /** Oda tipleri (ilk kurulumda eklenir; adet ve fiyatlar panelden düzenlenir) */
