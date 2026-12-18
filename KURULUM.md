@@ -283,7 +283,7 @@ klasörüne dokunmayın. Sonra `scripts\baslat.bat` çalıştırın. Şablon ve 
 
 Panel yalnızca **mail gönderir** (haftalık satış raporu vb.); posta kutusunu okumaz. Microsoft 365'te SMTP ile oturum açma kapalı olduğu için gönderim **Microsoft Graph** üzerinden, bu projeye ait bir uygulama kaydı ve **sertifika** ile yapılır (parola kullanılmaz).
 
-**Gönderen kutusu:** `.env` dosyasındaki `MAIL_FROM` (ör. `yunak@yunak.com`). Her mailde "Yanıtla" adresi `MAIL_REPLY_TO` olur; bu boşsa panel mail göndermez.
+**Gönderen kutusu:** `.env` dosyasındaki `MAIL_FROM` (ör. `helpdesk@pienti.com`). Her mailde "Yanıtla" adresi `MAIL_REPLY_TO` olur; bu boşsa panel mail göndermez.
 
 ### 1) Sertifikayı üret (panelin çalıştığı sunucuda)
 `scripts\mail-sertifika.bat` dosyasını çalıştırın. Betik:
@@ -305,10 +305,10 @@ Sertifika 2 yıl geçerlidir. Yenilemek için: `node scripts\mail-sertifika.mjs 
 ```powershell
 Connect-ExchangeOnline
 # Gönderen kutuyu içeren posta etkin güvenlik grubu (yoksa oluşturun)
-New-DistributionGroup -Name "Panel Mail Gonderen" -Type Security -Members yunak@yunak.com
+New-DistributionGroup -Name "Panel Mail Gonderen" -Type Security -Members helpdesk@pienti.com
 New-ApplicationAccessPolicy -AppId <Uygulama-kimligi> -PolicyScopeGroupId "Panel Mail Gonderen" -AccessRight RestrictAccess -Description "Misafir paneli yalnizca bu kutudan gonderir"
 # Doğrulama: ilki Granted, başka bir kutu Denied olmalı
-Test-ApplicationAccessPolicy -AppId <Uygulama-kimligi> -Identity yunak@yunak.com
+Test-ApplicationAccessPolicy -AppId <Uygulama-kimligi> -Identity helpdesk@pienti.com
 Test-ApplicationAccessPolicy -AppId <Uygulama-kimligi> -Identity baska.kutu@yunak.com
 ```
 Politikanın etkinleşmesi 30 dakika–birkaç saat sürebilir.
@@ -319,8 +319,8 @@ AZURE_TENANT_ID=<Dizin (kiracı) kimliği>
 AZURE_CLIENT_ID=<Uygulama (istemci) kimliği>
 AZURE_CERT_THUMBPRINT=<betik doldurur>
 AZURE_CERT_KEY=data/mail/mail-key.pem
-MAIL_FROM=yunak@yunak.com
-MAIL_REPLY_TO=yunak@yunak.com
+MAIL_FROM=helpdesk@pienti.com
+MAIL_REPLY_TO=helpdesk@pienti.com
 ```
 Bu değerleri sohbet, e-posta ya da ekran görüntüsüyle paylaşmayın; yalnızca sunucudaki dosyaya yazın. Değişiklikten sonra paneli yeniden başlatın.
 
